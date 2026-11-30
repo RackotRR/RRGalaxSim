@@ -5,18 +5,21 @@ namespace rrgsim::wave::sph {
 
 class WaveSphSolver : public WaveSolver {
 public:
-    WaveSphSolver(Params params)
-        : WaveSolver{ std::move(params) }
-    {
-    }
+    WaveSphSolver(Params params);
 
     void setup(
         rrgsim::common::sGridContext_ grid_
-    ) override {}
+    ) override;
 
     void step(
         rrgsim::common::sGridContext_ grid_
-    ) override {}
+    ) override;
+
+private:
+    void fill_in_initial_grav(
+        rrgsim::common::sGridContext_ grid_,
+        const NewtonianGravParams& initial_grav_params
+    ) const;
 
 private:
     dim3 threads_per_block;

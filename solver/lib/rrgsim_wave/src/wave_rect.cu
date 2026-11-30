@@ -221,7 +221,7 @@ WaveRectSolver::WaveRectSolver(Params params)
     using rrgsim::common::BLOCK_SIZE_IN_3D;
     using rrgsim::common::OverInfo;
 
-    const auto& rect_info = std::get<rrgsim::common::RectGridInfo>(params.grid_info);
+    const auto& rect_info = std::get<rrgsim::common::RectGridInfo>(this->params.grid_info);
 
     unsigned threads_count = BLOCK_SIZE_IN_3D;
     unsigned blocks_count = static_cast<unsigned>(OverInfo::split_into_blocks(rect_info.nx, BLOCK_SIZE_IN_3D));
@@ -258,7 +258,7 @@ void WaveRectSolver::setup(
     real c = params.wave_params.wave_speed;
     constexpr real DIM = 3;
     params.wave_params.dt = 0.5 * dx / (c * std::sqrt(DIM));
-    spdlog::trace("WaveRectSolver::setup wave_params.dt = {}", params.wave_params.dt);
+    spdlog::debug("WaveRectSolver::setup wave_params.dt = {}", params.wave_params.dt);
     RR::CUDA::CuCopyToSymbol(params.wave_params, wave_params_, RR::CUDA::ToDevice);
 
     this->params.mb_initial_grav_params

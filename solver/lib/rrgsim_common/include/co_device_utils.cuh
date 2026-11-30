@@ -154,6 +154,19 @@ real cell_center_theta_(int j) {
 
 
 inline __host__ __device__
+real cell_center_phi(
+	int k,
+	const rrgsim::common::SphGridInfo& sph_grid_info
+) {
+    const int NP = sph_grid_info.np;
+    return (real(k) + 0.5) * (TWO_PI / real(NP));
+}
+inline __device__
+real cell_center_phi_(int k) {
+	return cell_center_phi(k, sph_grid_info_);
+}
+
+inline __host__ __device__
 size_t sph_index(int i, int j, int k, const rrgsim::common::SphGridInfo& sph_grid_info) {
 	return (size_t)i
 		+  (size_t)sph_grid_info.nr * (size_t)j

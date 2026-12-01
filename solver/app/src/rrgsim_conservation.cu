@@ -1,7 +1,7 @@
 #include "rrgsim_conservation.cuh"
 #include <spdlog/spdlog.h>
-#include <fmt/format.h>
 #include <co_device_utils.cuh>
+#include <m_mesh_utils.cuh>
 #include <io_handler.h>
 
 namespace rrgsim::conservation {
@@ -336,7 +336,7 @@ void check_bounds(
         const real3& p = particles_pos[i];
         real r = rrgsim::common::norm(p);
         if (r > max_r) {
-            auto sph = rrgsim::common::coord_rect_to_spherical(p);
+            auto sph = rrgsim::mesh::sph::coord_rect_to_spherical(p);
             max_r = sph.x;
             max_theta = sph.y;
             max_phi = sph.z;
@@ -410,7 +410,7 @@ void print_acc_projection_sph(
 
     tl::optional<std::string> subdir = "a_grid";
     for (size_t ri = 0; ri < sph_info.nr; ++ri) {
-        size_t i = rrgsim::common::sph_index(
+        size_t i = rrgsim::mesh::sph::sph_index(
             ri,
             sph_info.nt / 2,
             0,
@@ -418,7 +418,7 @@ void print_acc_projection_sph(
         );
         const real3& acc = grid->acc[i];
 
-        rrgsim::io::TagValue r{ "r", rrgsim::common::cell_center_r(ri, sph_info) };
+        rrgsim::io::TagValue r{ "r", rrgsim::mesh::sph::cell_center_r(ri, sph_info) };
         rrgsim::io::TagValue ax{ "ax", acc.x };
         rrgsim::io::TagValue ay{ "ay", acc.y };
         rrgsim::io::TagValue az{ "az", acc.z };
@@ -446,7 +446,7 @@ void print_acc_projection_rect(
     for (size_t xi = 0; xi < rect_info.nx; ++xi) {
         rrgsim::io::TagValue x{ "x", rect_info.domain_min + rect_info.dx * xi };
 
-        size_t i = rrgsim::common::rect_index(
+        size_t i = rrgsim::mesh::rect::rect_index(
             xi,
             rect_info.nx / 2,
             rect_info.nx / 2,
@@ -489,13 +489,13 @@ void print_grav_projection_sph(
     const auto& sph_info = std::get<rrgsim::common::SphGridInfo>(grid->info);
 
     auto at = [&sph_info](size_t i, size_t j, size_t k) {
-        return rrgsim::common::sph_index(i, j, k, sph_info);
+        return rrgsim::mesh::sph::sph_index(i, j, k, sph_info);
     };
 
     tl::optional<std::string> subdir = "grav_grid";
 
     for (size_t i = 0; i < sph_info.nr; ++i) {
-        rrgsim::io::TagValue r{ "r", rrgsim::common::cell_center_r(i, sph_info) };
+        rrgsim::io::TagValue r{ "r", rrgsim::mesh::sph::cell_center_r(i, sph_info) };
         rrgsim::io::TagValue gx{ "gx", grid->grav[at(i, sph_info.nt / 2, 0)] };
         rrgsim::io::TagValue gy{ "gy", grid->grav[at(i, sph_info.nt / 2, sph_info.np / 4)] };
         rrgsim::io::TagValue gz{ "gz_", grid->grav[at(i, 0, 0)] };
@@ -520,7 +520,7 @@ void print_grav_projection_rect(
     const size_t NX = rect_info.nx;
 
     auto at = [&rect_info](size_t xi, size_t yi, size_t zi) {
-        return rrgsim::common::rect_index(xi, yi, zi, rect_info);
+        return rrgsim::mesh::rect::rect_index(xi, yi, zi, rect_info);
     };
 
     tl::optional<std::string> subdir = "grav_grid";
@@ -561,12 +561,12 @@ void print_mass_projection_sph(
     const auto& sph_info = std::get<rrgsim::common::SphGridInfo>(grid->info);
 
     auto at = [&sph_info](size_t i, size_t j, size_t k) {
-        return rrgsim::common::sph_index(i, j, k, sph_info);
+        return rrgsim::mesh::sph::sph_index(i, j, k, sph_info);
     };
 
     tl::optional<std::string> subdir = "rho_grid";
     for (size_t i = 0; i < sph_info.nr; ++i) {
-        rrgsim::io::TagValue r{ "r", rrgsim::common::cell_center_r(i, sph_info) };
+        rrgsim::io::TagValue r{ "r", rrgsim::mesh::sph::cell_center_r(i, sph_info) };
         rrgsim::io::TagValue mx{ "rhox", grid->rho[at(i, sph_info.nt / 2, 0)] };
         rrgsim::io::TagValue my{ "rhoy", grid->rho[at(i, sph_info.nt / 2, sph_info.np / 4)] };
         rrgsim::io::TagValue mz{ "rhoz_", grid->rho[at(i, 0, 0)] };
@@ -591,7 +591,7 @@ void print_mass_projection_rect(
     size_t NX = rect_info.nx;
 
     auto at = [&rect_info](size_t xi, size_t yi, size_t zi) {
-        return rrgsim::common::rect_index(xi, yi, zi, rect_info);
+        return rrgsim::mesh::rect::rect_index(xi, yi, zi, rect_info);
     };
 
     tl::optional<std::string> subdir = "rho_grid";

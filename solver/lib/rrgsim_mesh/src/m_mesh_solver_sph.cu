@@ -1,13 +1,10 @@
 #include "m_mesh_solver_sph.cuh"
+#include "m_mesh_utils.cuh"
 #include <co_device_utils.cuh>
 #include <spdlog/spdlog.h>
 
 namespace rrgsim::mesh::sph {
 
-using rrgsim::common::cell_center_r_;
-using rrgsim::common::cell_center_theta_;
-using rrgsim::common::coord_rect_to_spherical;
-using rrgsim::common::coord_spherical_to_uniform_;
 using rrgsim::common::particles_info_;
 using rrgsim::common::sph_grid_info_;
 using rrgsim::common::BLOCK_SIZE;

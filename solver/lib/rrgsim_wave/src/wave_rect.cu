@@ -1,6 +1,7 @@
 #include "wave_rect.cuh"
 #include <co_device_utils.cuh>
 #include <co_device_structs.cuh>
+#include <m_mesh_utils.cuh>
 #include <spdlog/spdlog.h>
 
 namespace rrgsim::wave::rect {
@@ -10,6 +11,7 @@ namespace rrgsim::wave::rect {
 	using rrgsim::common::distance;
     using rrgsim::common::BoundaryParams;
     using rrgsim::common::BoundaryType;
+    using rrgsim::mesh::rect::rect_index_;
 
 __device__ __forceinline__ real coord(int i) {
     return rect_grid_info_.domain_min + i * rect_grid_info_.dx;
@@ -38,8 +40,7 @@ __device__ __forceinline__ real monopole_phi(real3 p) {
 
 /// Отклонение от асимптотики psi = phi - phi_mono в узле (i,j,k)
 __device__ __forceinline__ real psi_at(const real* __restrict__ phi, int i, int j, int k) {
-    const int NX = rect_grid_info_.nx;
-    return phi[AT(i, j, k)] - monopole_phi(
+    return phi[rect_index_(i, j, k)] - monopole_phi(
         make_real3(coord(i), coord(j), coord(k))
     );
 }
@@ -138,13 +139,13 @@ __global__ void wave_diss_iteration_rect_(
             v = 0.;
             break;
         }
-        phi_new[AT(ix, iy, iz)] = v;
+        phi_new[rect_index_(ix, iy, iz)] = v;
         return;
     }
 
     // ---------- Источник ----------
     const real G = 1.;
-    real rho = cell_rho[AT(ix, iy, iz)];
+    real rho = cell_rho[rect_index_(ix, iy, iz)];
     if (periodic) rho -= bc_params_.rho_mean;   // иначе нет установления
     const real f = 4 * PI * G * rho;
 
@@ -177,14 +178,14 @@ __global__ void wave_diss_iteration_rect_(
     }
 
     const real lap_sum =
-          phi[AT(xm, iy, iz)] + phi[AT(xp, iy, iz)]
-        + phi[AT(ix, ym, iz)] + phi[AT(ix, yp, iz)]
-        + phi[AT(ix, iy, zm)] + phi[AT(ix, iy, zp)];
+          phi[rect_index_(xm, iy, iz)] + phi[rect_index_(xp, iy, iz)]
+        + phi[rect_index_(ix, ym, iz)] + phi[rect_index_(ix, yp, iz)]
+        + phi[rect_index_(ix, iy, zm)] + phi[rect_index_(ix, iy, zp)];
 
-    phi_new[AT(ix, iy, iz)] =
+    phi_new[rect_index_(ix, iy, iz)] =
           lap_sum * K_MAIN
-        + phi[AT(ix, iy, iz)] * K_ACTUAL
-        + phi_old[AT(ix, iy, iz)] * K_OLD
+        + phi[rect_index_(ix, iy, iz)] * K_ACTUAL
+        + phi_old[rect_index_(ix, iy, iz)] * K_OLD
         + f * K_F;
 }
 
@@ -211,7 +212,7 @@ __global__ void fill_in_initial_grav_(
     const real G = 1.;
     const real softening = 0.01;
 
-    grav[AT(ix, iy, iz)] = -G * mass_value / (rrgsim::common::distance(pos, mass_center) + softening);
+    grav[rect_index_(ix, iy, iz)] = -G * mass_value / (rrgsim::common::distance(pos, mass_center) + softening);
 }
 
 

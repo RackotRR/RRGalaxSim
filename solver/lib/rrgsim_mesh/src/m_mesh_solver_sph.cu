@@ -30,8 +30,7 @@ namespace {
     __global__ void assign_particles_to_cells_spherical_(
         const real3* __restrict__ particles_pos,
         ParticleCellInfo* __restrict__ particles_cell_info,
-        CellInfo* __restrict__ cellInfo,
-        int* __restrict__ cellParticleCount
+        CellInfo* __restrict__ cellInfo
     )
     {
         const int i_part = threadIdx.x + blockIdx.x * blockDim.x;
@@ -74,13 +73,8 @@ namespace {
         particles_cell_info[i_part].cell_id = (int)i_cell;
 
         // Атомарно увеличиваем счётчик частиц в ячейке
-        const int pos_in_cell = atomicAdd(&cellParticleCount[i_cell], 1);
-
-        // Сохраняем позицию внутри ячейки
-        particles_cell_info[i_part].id_in_cell = pos_in_cell;
-
-        // Атомарно обновляем количество частиц в ячейке
-        atomicAdd(&cellInfo[i_cell].count, 1);
+        int pos = atomicAdd(&cellInfo[i_cell].count, 1);
+        particles_cell_info[i_part].id_in_cell = pos;
     }
 
     __device__ __forceinline__ DataCIC
@@ -378,8 +372,7 @@ void SphMeshSolver::assign_particles_to_cells(
     RR::CUDA::CuCall(assign_particles_to_cells_spherical_, over.particles, over.blocks) (
         particles_->pos_,
         grid_->particles_cell_info_,
-        grid_->cell_info_,
-        grid_->cell_particles_count_
+        grid_->cell_info_
     );
 }
 

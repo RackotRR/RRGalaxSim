@@ -49,6 +49,13 @@ namespace rrgsim::mesh {
                 __syncthreads();
             }
 
+            // записываем локальную эксклюзивную префиксную сумму
+            if (i_cell < numCells) {
+                cellInfo[i_cell].start_id = (i_local == 0)
+                    ? 0
+                    : shared[i_local - 1];
+            }
+
             // Первый поток в блоке сохраняет общую сумму блока
             if (i_local == 0) {
                 int particles_in_block = shared[BLOCK_SIZE - 1];
@@ -106,11 +113,6 @@ void MeshSolver::init_context(
         grid_->cell_info_ = CuDarray<CellInfo>(over().num_cells);
         spdlog::trace("allocated: {}", CuDarray<real>::get_total_allocated_mb());
     }
-    if (nullptr == grid_->cell_particles_count_) {
-        spdlog::trace("init cell_particles_count_[{}]", over().num_cells);
-        grid_->cell_particles_count_ = CuDarray<int>(over().num_cells);
-        spdlog::trace("allocated: {}", CuDarray<real>::get_total_allocated_mb());
-    }
     if (nullptr == grid_->particles_in_block_) {
         spdlog::trace("init particles_in_block_[{}]", over().num_cell_blocks);
         grid_->particles_in_block_ = CuDarray<int>(over().num_cell_blocks);
@@ -143,7 +145,6 @@ void MeshSolver::convert_particles_to_grid(
 
 	grid_->particles_cell_info_.set_zero();
 	grid_->cell_info_.set_zero();
-	grid_->cell_particles_count_.set_zero();
 	grid_->particles_in_block_.set_zero();
 	grid_->rho_.set_zero();
 

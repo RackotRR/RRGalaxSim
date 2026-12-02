@@ -39,7 +39,6 @@ namespace rrgsim::common {
 
         CuDarray<detail::ParticleCellInfo> particles_cell_info_;
         CuDarray<detail::CellInfo> cell_info_;
-        CuDarray<int> cell_particles_count_;
         CuDarray<int> particles_in_block_;
 
         GridInfoVariant info;

@@ -21,11 +21,11 @@ namespace {
     __global__ void assign_particles_to_cells_rect_(
         const real3* __restrict__ particles_pos,
         ParticleCellInfo* __restrict__ particles_cell_info,
-        CellInfo* __restrict__ cellInfo,
-        int* __restrict__ cellParticleCount
+        CellInfo* __restrict__ cellInfo
     )
     {
         int i_part = threadIdx.x + blockIdx.x * blockDim.x;
+        if (i_part >= particles_info_.ntotal) return;
 
         real3 p = particles_pos[i_part];
 
@@ -52,13 +52,8 @@ namespace {
         particles_cell_info[i_part].cell_id = i_cell;
 
         // Атомарно увеличиваем счётчик частиц в ячейке
-        int pos = atomicAdd(&cellParticleCount[i_cell], 1);
-
-        // Сохраняем позицию внутри ячейки
+        int pos = atomicAdd(&cellInfo[i_cell].count, 1);
         particles_cell_info[i_part].id_in_cell = pos;
-
-        // Атомарно обновляем количество частиц в ячейке
-        atomicAdd(&cellInfo[i_cell].count, 1);
     }
 
     /// @brief Вычисляет веса и индексы 8 узлов сетки для CIC-интерполяции в точке pos
@@ -337,8 +332,7 @@ void RectMeshSolver::assign_particles_to_cells(
     RR::CUDA::CuCall(assign_particles_to_cells_rect_, over.particles, over.blocks) (
         particles_->pos_,
         grid_->particles_cell_info_,
-        grid_->cell_info_,
-        grid_->cell_particles_count_
+        grid_->cell_info_
     );
 }
 
@@ -349,6 +343,9 @@ void RectMeshSolver::deposit_mass(
 )
 {
     spdlog::trace("deposit_mass({}, {})", over.particles, over.blocks);
+
+    grid_->rho_.set_zero();
+
 	RR::CUDA::CuCall(deposit_real_CIC_rect_, over.particles, over.blocks) (
 		particles_->pos_,
 		particles_->mass_,

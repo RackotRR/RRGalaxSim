@@ -3,6 +3,7 @@
 #include <stdexcept>
 #include <co_grid_context.cuh>
 #include <co_device_utils.cuh>
+#include "m_mesh_utils.cuh"
 
 namespace rrgsim::mesh {
 
@@ -14,12 +15,17 @@ namespace rrgsim::mesh {
         // глобальный индекс ячейки
         virtual size_t cell_index(int i, int j, int k) const = 0;
 
+        // центр ячейки в исходной системе координат
+        virtual real3 cell_center(int i, int j, int k) const = 0;
+
         // моделируемый объём
         virtual real calc_volume() const = 0;
 
         // минимальный шаг по координате
         virtual real calc_min_dr() const = 0;
 
+        // характерный размер ячейки
+        virtual real characteristic_cell_size() const = 0;
     };
 
     struct RectMeshHelper : public MeshHelper {
@@ -34,11 +40,23 @@ namespace rrgsim::mesh {
                 + (size_t)(rect_info.nx * rect_info.nx) * (size_t)k;
         }
 
+        real3 cell_center(int i, int j, int k) const override {
+            return make_real3(
+                rrgsim::mesh::rect::cell_center_x(i, rect_info),
+                rrgsim::mesh::rect::cell_center_x(j, rect_info),
+                rrgsim::mesh::rect::cell_center_x(k, rect_info)
+            );
+        }
+
         real calc_volume() const override {
             return rrgsim::common::cube(rect_info.domain_l);
         }
 
         real calc_min_dr() const override {
+            return rect_info.dx;
+        }
+
+        real characteristic_cell_size() const override {
             return rect_info.dx;
         }
 
@@ -62,6 +80,14 @@ namespace rrgsim::mesh {
                 + (size_t)(sph_info.nr * sph_info.nt) * (size_t)k;
         }
 
+        real3 cell_center(int i, int j, int k) const override {
+            return make_real3(
+                rrgsim::mesh::sph::cell_center_r(i, sph_info),
+                rrgsim::mesh::sph::cell_center_theta(j, sph_info),
+                rrgsim::mesh::sph::cell_center_phi(k, sph_info)
+            );
+        }
+
         real calc_volume() const override {
             double R3 = rrgsim::common::cube(sph_info.radius_max);
             return 4. / 3. * PI * R3;
@@ -69,6 +95,11 @@ namespace rrgsim::mesh {
 
         real calc_min_dr() const override {
             throw std::runtime_error{ "Not implemented" };
+        }
+
+        real characteristic_cell_size() const override {
+            const real dr_avg = static_cast<real>(sph_info.radius_max / sph_info.nr);
+            return dr_avg;
         }
 
     private:

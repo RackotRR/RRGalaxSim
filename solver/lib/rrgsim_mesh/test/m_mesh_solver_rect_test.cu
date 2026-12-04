@@ -33,24 +33,6 @@ public:
     using RectMeshSolver::init;
     using RectMeshSolver::assign_particles_to_cells;
     using RectMeshSolver::deposit_mass;
-
-    void prepare_grid(const sGridContext_& grid_) {
-        rrgsim::common::fill_in_grid_info_(grid_->info);
-        init(grid_);
-    }
-
-    void build_and_deposit(
-        const sParticlesContext_& particles_,
-        sGridContext_& grid_
-    ) {
-        auto over = OverInfo::calc(
-            rrgsim::common::get_grid_size(grid_->info),
-            particles_->info.ntotal
-        );
-
-        assign_particles_to_cells(over, particles_, grid_);
-        deposit_mass(over, particles_, grid_);
-    }
 };
 
 // Адаптивные допуски под float / double
@@ -141,7 +123,6 @@ struct TestSimulationFixture {
         grid       = rrgsim::common::initialize_grid_context(grid_info);
         grid_      = rrgsim::common::initialize_grid_context_(grid_info);
 
-        solver.prepare_grid(grid_);
         solver.convert_particles_to_grid(particles_, grid_);
         confirm_cuda_ok();
     }
@@ -261,7 +242,6 @@ TEST("RectMeshSolver: single particle mass conservation at cell center, face, ed
         pdata.mass = {particle_mass};
 
         TestSimulationFixture fix(std::move(pdata), gi);
-        fix.solver.build_and_deposit(fix.particles_, fix.grid_);
         confirm_cuda_ok();
 
         fix.grid->fill_device_data(fix.grid_);
@@ -293,7 +273,6 @@ TEST("RectMeshSolver: cloud mass and center-of-mass conservation (0th and 1st mo
     }
 
     TestSimulationFixture fix(std::move(pdata), gi);
-    fix.solver.build_and_deposit(fix.particles_, fix.grid_);
     confirm_cuda_ok();
 
     fix.grid->fill_device_data(fix.grid_);
@@ -351,8 +330,6 @@ TEST("RectMeshSolver: discrete shift invariance of mass deposition") {
     TestSimulationFixture fix_base(std::move(pdata_base), gi);
     TestSimulationFixture fix_shift(std::move(pdata_shifted), gi);
 
-    fix_base.solver.build_and_deposit(fix_base.particles_, fix_base.grid_);
-    fix_shift.solver.build_and_deposit(fix_shift.particles_, fix_shift.grid_);
     confirm_cuda_ok();
 
     fix_base.grid->fill_device_data(fix_base.grid_);
@@ -462,11 +439,9 @@ TEST("RectMeshSolver: P2G mass deposition and G2P field projection satisfy exact
     const RectGridInfo gi = make_test_rect_grid_info(32, static_cast<real>(10.0), static_cast<real>(3.0));
     const real cell_vol = gi.dx * gi.dx * gi.dx;
 
+    // 1. Проецируем массу частиц на сетку (P2G)
     ParticlesData pdata = make_cloud_particles(4, static_cast<real>(3.0));
     TestSimulationFixture fix(std::move(pdata), gi);
-
-    // 1. Проецируем массу частиц на сетку (P2G)
-    fix.solver.build_and_deposit(fix.particles_, fix.grid_);
 
     // 2. Генерируем нелинейное неоднородное поле потенциала и ускорения на сетке штатными методами солвера
     const real3 source_com{static_cast<real>(0.4), static_cast<real>(-0.6), static_cast<real>(0.25)};
@@ -527,7 +502,6 @@ TEST("RectMeshSolver: P2G projection of particle grav and acceleration conserves
     pdata.mass = {static_cast<real>(2.0), static_cast<real>(2.0)};
 
     TestSimulationFixture fix(std::move(pdata), gi);
-    fix.solver.build_and_deposit(fix.particles_, fix.grid_);
 
     const std::vector<real> p_grav = {static_cast<real>(3.5), static_cast<real>(-3.5)};
     const std::vector<real3> p_acc = {
@@ -588,7 +562,6 @@ TEST("RectMeshSolver: P2G -> G2P roundtrip preserves constant fields inside popu
     CONFIRM_TRUE(central_particle_idx >= 0);
 
     TestSimulationFixture fix(std::move(pdata), gi);
-    fix.solver.build_and_deposit(fix.particles_, fix.grid_);
 
     const size_t np = fix.particles->pos.size();
     const real phi0 = static_cast<real>(-2.5);
@@ -631,7 +604,6 @@ TEST("RectMeshSolver: symmetric system has zero net self-force and conserves tot
 
     TestSimulationFixture fix(std::move(pdata), gi);
 
-    fix.solver.build_and_deposit(fix.particles_, fix.grid_);
     fix.solver.calc_grav_by_center_of_mass(fix.grid_, real3{0, 0, 0}, static_cast<real>(3.0));
     fix.solver.calc_acceleration_field(fix.grid_);
     fix.solver.project_grid_acceleration_on_particles(fix.grid_, fix.particles_);

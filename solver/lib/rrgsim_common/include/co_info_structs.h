@@ -15,7 +15,7 @@ struct ParticlesInfo {
     int ntotal;
 };
 
-/// @brief Равномерная декартова сетка
+/// @brief Равномерная декартова сетка (3D)
 struct RectGridInfo {
     /// @brief Количество ячеек в одном измерении
     int nx;
@@ -35,6 +35,7 @@ struct RectGridInfo {
     real sim_l;
 };
 
+/// @brief Неравномерная сферическая сетка (3D)
 struct SphGridInfo {
     /// @brief Число узлов по радиусу
     int nr;
@@ -54,7 +55,22 @@ struct SphGridInfo {
     // theta = pi/2 + arcsin(2/pi * x - 1) <-- проекция
 };
 
-using GridInfoVariant = std::variant<RectGridInfo, SphGridInfo>;
+/// @brief Неравномерная полярная сетка (2D)
+struct PolarGridInfo {
+    /// @brief Число узлов по радиусу
+    int nr;
+
+    /// @brief Число узлов по долготе (phi)
+    int np;
+
+    /// @brief Внешний радиус
+    double radius_max;
+
+    /// @brief Показатель степени для проекции радиуса (r = R*x^p)
+    double proj_r_degree;
+};
+
+using GridInfoVariant = std::variant<RectGridInfo, SphGridInfo, PolarGridInfo>;
 
 /// @brief Параметры волновой модели
 struct WaveParams {

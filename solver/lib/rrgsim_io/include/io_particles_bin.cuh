@@ -25,4 +25,11 @@ namespace rrgsim::io {
         const fs::path& dump_dir
     );
 
+    tl::expected<ParticlesData, std::string>
+    read_particles_dump_khrapov(
+        const IniGalaxyData& ini_galaxy_data,
+        size_t iteration,
+        const fs::path& bin_dir
+    );
+
 } // namespace rrgsim_io

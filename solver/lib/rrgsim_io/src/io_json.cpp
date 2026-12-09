@@ -62,6 +62,21 @@ namespace rrgsim::common {
         j.at("proj_r_degree").get_to(s.proj_r_degree);
     }
 
+    void to_json(nlohmann::json& j, const PolarGridInfo& s) {
+        j = nlohmann::json{
+            {"nr",            s.nr},
+            {"np",            s.np},
+            {"radius_max",    s.radius_max},
+            {"proj_r_degree", s.proj_r_degree}
+        };
+    }
+    void from_json(const nlohmann::json& j, PolarGridInfo& s) {
+        j.at("nr").get_to(s.nr);
+        j.at("np").get_to(s.np);
+        j.at("radius_max").get_to(s.radius_max);
+        j.at("proj_r_degree").get_to(s.proj_r_degree);
+    }
+
     void to_json(nlohmann::json& j, const WaveParams& wave_params) {
         j.at("diss_base") = wave_params.diss_base;
         j.at("diss_extra") = wave_params.diss_extra;

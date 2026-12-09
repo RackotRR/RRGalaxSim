@@ -97,14 +97,15 @@ real3 coord_spherical_to_uniform_(const real3& sph) {
 	return coord_spherical_to_uniform(sph, rrgsim::common::sph_grid_info_);
 }
 
-inline __host__ __device__
+template<typename GridInfoType>
+__host__ __device__
 real cell_center_r(
 	int i,
-	const rrgsim::common::SphGridInfo& sph_grid_info
+	const GridInfoType& grid_info
 ) {
 	// x = (i + 1/2) / Nr,  r = R * x^p
-	const real x = (i + 0.5) / static_cast<real>(sph_grid_info.nr);
-	return sph_grid_info.radius_max * pow(x, sph_grid_info.proj_r_degree);
+	const real x = (i + 0.5) / static_cast<real>(grid_info.nr);
+	return grid_info.radius_max * pow(x, grid_info.proj_r_degree);
 }
 inline __device__
 real cell_center_r_(int i) {
@@ -128,12 +129,13 @@ real cell_center_theta_(int j) {
 }
 
 
-inline __host__ __device__
+template<typename GridInfoType>
+__host__ __device__
 real cell_center_phi(
 	int k,
-	const rrgsim::common::SphGridInfo& sph_grid_info
+	const GridInfoType& grid_info
 ) {
-    const int NP = sph_grid_info.np;
+    const int NP = grid_info.np;
     return (real(k) + 0.5) * (TWO_PI / real(NP));
 }
 inline __device__
@@ -153,3 +155,42 @@ size_t sph_index_(int i, int j, int k) {
 }
 
 } // namespace rrgsim::mesh::sph
+
+
+namespace rrgsim::mesh::polar {
+
+inline __host__ __device__
+size_t polar_index(int i, int j, const rrgsim::common::PolarGridInfo& polar_grid_info) {
+	return (size_t)i
+		+  (size_t)polar_grid_info.nr * (size_t)j;
+}
+inline __device__
+size_t polar_index_(int i, int j) {
+	return polar_index(i, j, rrgsim::common::polar_grid_info_);
+}
+
+using rrgsim::mesh::sph::cell_center_r;
+using rrgsim::mesh::sph::cell_center_phi;
+
+inline __device__
+real cell_center_r_(int i) {
+	return cell_center_r(i, rrgsim::common::polar_grid_info_);
+}
+inline __device__
+real cell_center_phi_(int j) {
+	return cell_center_phi(j, rrgsim::common::polar_grid_info_);
+}
+
+// Декартовы координаты в сферические
+inline __host__ __device__
+real2 coord_rect_to_polar(
+	const real3& p
+)
+{
+	return make_real2(
+		rrgsim::common::norm(p),
+		rrgsim::mesh::sph::normalize_two_pi(atan2(p.y, p.x))
+	);
+}
+
+} // namespace rrgsim::mesh::polar

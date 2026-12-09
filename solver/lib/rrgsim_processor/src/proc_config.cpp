@@ -1,7 +1,7 @@
 #include "proc_config.h"
 #include <fstream>
 #include <fmt/format.h>
-#include <nlohmann/json.hpp>
+#include <io_json.h>
 
 namespace rrgsim::processor {
 
@@ -20,9 +20,31 @@ static void from_json(const nlohmann::json& json, InputFormat& input_format) {
         throw std::runtime_error{ "from_json(InputFormat): unknown format" };
     }
 }
+static void to_json(nlohmann::json& json, const InputFormat& input_format) {
+    switch (input_format) {
+    case InputFormat::Khrapov_NBody_SDM:
+        json = INPUT_FORMAT_KHRAPOV_NBODY_SDM;
+        break;
+    case InputFormat::Khrapov_SPH_SGDM:
+        json = INPUT_FORMAT_KHRAPOV_SPH_SGDM;
+        break;
+    case InputFormat::RRGSIM:
+        json = INPUT_FORMAT_RRGSIM;
+        break;
+
+    default:
+        throw std::runtime_error{ "to_json(InputFormat): unknown format" };
+    }
+}
 static void from_json(const nlohmann::json& json, ProcConfig& config) {
     config.processing_type = ProcessingType::CylindricProjection;
     json.at("input_format").get_to(config.input_format);
+    json.at("grid_info").get_to(config.grid_info);
+}
+static void to_json(nlohmann::json& json, const ProcConfig& config) {
+    json["processing_type"] = "CYLINDRIC_PROJECTION";
+    json["input_format"] = config.input_format;
+    json["grid_info"] = config.grid_info;
 }
 
 ProcConfig parse_config(
@@ -48,6 +70,14 @@ ProcConfig parse_config(
     ProcConfig config;
     json.get_to(config);
     return config;
+}
+
+std::string serialize_config(
+    const ProcConfig& config
+)
+{
+    nlohmann::json json = config;
+    return json.dump(4);
 }
 
 } // namespace rrgsim::processor

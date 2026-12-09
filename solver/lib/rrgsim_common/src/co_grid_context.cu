@@ -26,6 +26,10 @@ size_t get_grid_size(const GridInfoVariant& grid_info) {
                 sph_grid_info->nt *
                 sph_grid_info->np;
     }
+    else if (auto polar_grid_info = std::get_if<PolarGridInfo>(&grid_info); polar_grid_info) {
+        return polar_grid_info->nr *
+                polar_grid_info->np;
+    }
     else {
         throw std::runtime_error{ "get_grid_size with invalid grid_info variant" };
     }

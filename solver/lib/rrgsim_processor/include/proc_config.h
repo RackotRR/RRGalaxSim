@@ -1,15 +1,9 @@
 #pragma once
 #include <filesystem>
+#include <co_info_structs.h>
 
 namespace rrgsim::processor {
-
-    enum class InputFormat {
-        // SPH model with Stars, Gas and Dark Matter
-        Khrapov_SPH_SGDM,
-        // N-Body model with Stars and Dark Matter
-        Khrapov_NBody_SDM,
-        RRGSIM
-    };
+    using rrgsim::common::PolarGridInfo;
 
     constexpr const char INPUT_FORMAT_KHRAPOV_SPH_SGDM[] = "Khrapov_SPH_SGDM";
     constexpr const char INPUT_FORMAT_KHRAPOV_NBODY_SDM[] = "Khrapov_SPH_SGDM";
@@ -22,10 +16,15 @@ namespace rrgsim::processor {
     struct ProcConfig {
         InputFormat input_format;
         ProcessingType processing_type;
+        PolarGridInfo grid_info;
     };
 
     ProcConfig parse_config(
         const std::filesystem::path& path
+    );
+
+    std::string serialize_config(
+        const ProcConfig& config
     );
 
 } // namespace rrgsim::processor

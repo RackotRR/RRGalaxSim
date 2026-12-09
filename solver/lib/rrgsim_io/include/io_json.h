@@ -17,6 +17,9 @@ namespace rrgsim::common {
     void to_json(nlohmann::json& j, const SphGridInfo& grid_info);
     void from_json(const nlohmann::json& j, SphGridInfo& grid_info);
 
+    void to_json(nlohmann::json& j, const PolarGridInfo& grid_info);
+    void from_json(const nlohmann::json& j, PolarGridInfo& grid_info);
+
     void to_json(nlohmann::json& j, const WaveParams& wave_params);
     void from_json(const nlohmann::json& j, WaveParams& wave_params);
 }

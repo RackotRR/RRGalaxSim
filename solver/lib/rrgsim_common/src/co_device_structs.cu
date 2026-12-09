@@ -10,6 +10,8 @@ __constant__ SphGridInfo sph_grid_info_;
 
 __constant__ RectGridInfo rect_grid_info_;
 
+__constant__ PolarGridInfo polar_grid_info_;
+
 __constant__ WaveParams wave_params_;
 
 __constant__ BoundaryParams bc_params_;

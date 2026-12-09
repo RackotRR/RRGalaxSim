@@ -5,6 +5,7 @@ project(rrgsim_io LANGUAGES CXX CUDA)
 add_library(${PROJECT_NAME} STATIC
     src/io_particles_bin.cu
     src/io_particles_csv.cpp
+    src/io_ini_galaxy_data.cpp
     src/io_json.cpp
     src/io_handler.cpp
 )

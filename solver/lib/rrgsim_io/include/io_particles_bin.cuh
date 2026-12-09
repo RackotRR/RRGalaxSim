@@ -27,7 +27,7 @@ namespace rrgsim::io {
 
     tl::expected<ParticlesData, std::string>
     read_particles_dump_khrapov(
-        const IniGalaxyData& ini_galaxy_data,
+        const KhrapovStartGalaxies& khrapov_start_galaxies,
         size_t iteration,
         const fs::path& bin_dir
     );

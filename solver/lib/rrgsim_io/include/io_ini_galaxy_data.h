@@ -18,7 +18,6 @@ namespace rrgsim::io {
         tl::optional<fs::path> mb_ini_file_dark;
     };
 
-
     enum class GalaxyInputFormat {
         // SPH model with Stars, Gas and Dark Matter
         Khrapov_SPH_SGDM,
@@ -26,6 +25,10 @@ namespace rrgsim::io {
         Khrapov_NBody_SDM,
         RRGSIM
     };
+
+    constexpr const char COMPONENT_STAR[] = "S";
+    constexpr const char COMPONENT_GAS[] = "G";
+    constexpr const char COMPONENT_DARK_MATTER[] = "DM";
 
     struct KhrapovGalaxyComponent {
         std::string name;

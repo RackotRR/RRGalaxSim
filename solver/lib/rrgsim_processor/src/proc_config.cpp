@@ -5,35 +5,35 @@
 
 namespace rrgsim::processor {
 
-static void from_json(const nlohmann::json& json, InputFormat& input_format) {
+static void from_json(const nlohmann::json& json, GalaxyInputFormat& input_format) {
     std::string s = json.get<std::string>();
     if (INPUT_FORMAT_KHRAPOV_SPH_SGDM == s) {
-        input_format = InputFormat::Khrapov_SPH_SGDM;
+        input_format = GalaxyInputFormat::Khrapov_SPH_SGDM;
     }
     else if (INPUT_FORMAT_KHRAPOV_NBODY_SDM == s) {
-        input_format = InputFormat::Khrapov_NBody_SDM;
+        input_format = GalaxyInputFormat::Khrapov_NBody_SDM;
     }
     else if (INPUT_FORMAT_RRGSIM == s) {
-        input_format = InputFormat::RRGSIM;
+        input_format = GalaxyInputFormat::RRGSIM;
     }
     else {
-        throw std::runtime_error{ "from_json(InputFormat): unknown format" };
+        throw std::runtime_error{ "from_json(GalaxyInputFormat): unknown format" };
     }
 }
-static void to_json(nlohmann::json& json, const InputFormat& input_format) {
+static void to_json(nlohmann::json& json, const GalaxyInputFormat& input_format) {
     switch (input_format) {
-    case InputFormat::Khrapov_NBody_SDM:
+    case GalaxyInputFormat::Khrapov_NBody_SDM:
         json = INPUT_FORMAT_KHRAPOV_NBODY_SDM;
         break;
-    case InputFormat::Khrapov_SPH_SGDM:
+    case GalaxyInputFormat::Khrapov_SPH_SGDM:
         json = INPUT_FORMAT_KHRAPOV_SPH_SGDM;
         break;
-    case InputFormat::RRGSIM:
+    case GalaxyInputFormat::RRGSIM:
         json = INPUT_FORMAT_RRGSIM;
         break;
 
     default:
-        throw std::runtime_error{ "to_json(InputFormat): unknown format" };
+        throw std::runtime_error{ "to_json(GalaxyInputFormat): unknown format" };
     }
 }
 static void from_json(const nlohmann::json& json, ProcConfig& config) {

@@ -44,13 +44,13 @@ namespace rrgsim::mesh::rect {
 
         void assign_particles_to_cells(
             const rrgsim::common::OverInfo& over,
-            const sParticlesContext_ particles_,
+            const sParticlesData_ particles_,
             sGridContext_ grid_
         ) override;
 
         void deposit_mass(
             const rrgsim::common::OverInfo& over,
-            const sParticlesContext_ particles_,
+            const sParticlesData_ particles_,
             sGridContext_ grid_
         ) override;
 
@@ -61,12 +61,5 @@ namespace rrgsim::mesh::rect {
         );
 
     };
-
-    inline __device__
-    size_t cell_index(int i, int j, int k) {
-        return (size_t)i
-            +  (size_t)rect_grid_info_.nx * (size_t)j
-            +  (size_t)rect_grid_info_.nx * rect_grid_info_.nx * (size_t)k;
-    }
 
 } // namespace rrgsim::mesh::rect

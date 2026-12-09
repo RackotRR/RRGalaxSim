@@ -156,6 +156,9 @@ namespace nlohmann {
                     },
                     [](const rrgsim::common::SphGridInfo&) {
                         return SPH_NAME;
+                    },
+                    [](const rrgsim::common::PolarGridInfo&) {
+                        return POLAR_NAME;
                     }
                 ),
                 s
@@ -173,6 +176,9 @@ namespace nlohmann {
             }
             else if (type == SPH_NAME) {
                 s = j.get<rrgsim::common::SphGridInfo>();
+            }
+            else if (type == POLAR_NAME) {
+                s = j.get<rrgsim::common::PolarGridInfo>();
             }
         }
 

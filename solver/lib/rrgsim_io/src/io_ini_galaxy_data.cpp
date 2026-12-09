@@ -9,7 +9,8 @@ parse_khrapov_start_galaxies(
     GalaxyInputFormat input_format
 )
 {
-	char temp[FILENAME_MAX];
+    static constexpr unsigned TEMP_SIZE = 260u;
+	char temp[TEMP_SIZE];
 
     std::string path_str = path.string();
     if (!fs::exists(path) || !fs::is_regular_file(path)) {
@@ -22,12 +23,12 @@ parse_khrapov_start_galaxies(
     }
 
     unsigned M_glx = 0;
-	fscanf_s(outf, "%u%[^\n]", &M_glx, temp, sizeof(temp));
+	fscanf_s(outf, "%u%[^\n]", &M_glx, temp, TEMP_SIZE);
 
     KhrapovStartGalaxies galaxies(static_cast<size_t>(M_glx));
     for (auto& galaxy : galaxies) {
         unsigned k_glx = 0;
-		fscanf_s(outf, "%u%[^\n]", &k_glx, temp, sizeof(temp));
+		fscanf_s(outf, "%u%[^\n]", &k_glx, temp, TEMP_SIZE);
 
 #ifdef USE_FP32
 #define SPEC_READ_REAL "%f"
@@ -46,9 +47,9 @@ parse_khrapov_start_galaxies(
             s.name = COMPONENT_STAR;
             dm.name = COMPONENT_DARK_MATTER;
 
-            fscanf_s(outf, "%d,%d%[^\n]", &s.N, &dm.N, temp, sizeof(temp));
-            fscanf_s(outf, SPEC_READ_REAL "," SPEC_READ_REAL "%[^\n]", &s.mass, &dm.mass,   temp, sizeof(temp));
-            fscanf_s(outf, SPEC_READ_REAL "," SPEC_READ_REAL "%[^\n]", &s.eps,  &dm.eps,    temp, sizeof(temp));
+            fscanf_s(outf, "%d,%d%[^\n]", &s.N, &dm.N, temp, TEMP_SIZE);
+            fscanf_s(outf, SPEC_READ_REAL "," SPEC_READ_REAL "%[^\n]", &s.mass, &dm.mass,   temp, TEMP_SIZE);
+            fscanf_s(outf, SPEC_READ_REAL "," SPEC_READ_REAL "%[^\n]", &s.eps,  &dm.eps,    temp, TEMP_SIZE);
         } break;
 
         case GalaxyInputFormat::Khrapov_SPH_SGDM: {
@@ -65,17 +66,17 @@ parse_khrapov_start_galaxies(
             fscanf_s(
                 outf, "%d,%d,%d%[^\n]",
                 &s.N, &g.N, &dm.N,
-                temp, sizeof(temp)
+                temp, TEMP_SIZE
             );
             fscanf_s(
                 outf, SPEC_READ_REAL "," SPEC_READ_REAL "," SPEC_READ_REAL "%[^\n]",
                 &s.mass, &g.mass, &dm.mass,
-                temp, sizeof(temp)
+                temp, TEMP_SIZE
             );
             fscanf_s(
                 outf, SPEC_READ_REAL "," SPEC_READ_REAL "," SPEC_READ_REAL "%[^\n]",
                 &s.eps, &g.eps, &dm.eps,
-                temp, sizeof(temp)
+                temp, TEMP_SIZE
             );
 
         } break;

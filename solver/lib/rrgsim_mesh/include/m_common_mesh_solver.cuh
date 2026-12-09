@@ -5,26 +5,57 @@
 namespace rrgsim::mesh {
     using common::sGridContext_;
     using common::sParticlesContext_;
+    using rrgsim::common::sParticlesData_;
 
-#define N_CIC 8
+#define N_CIC3 8
+#define N_CIC2 4
 
-    struct DataCIC {
-        real weights[N_CIC];
-        size_t indices[N_CIC];
+    // веса и индексы проекций для трёх измерений
+    struct DataCIC3 {
+        real weights[N_CIC3];
+        size_t indices[N_CIC3];
     };
 
-    class MeshSolver {
+    // веса и индексы проекций для двух измерений
+    struct DataCIC2 {
+        real weights[N_CIC2];
+        size_t indices[N_CIC2];
+    };
+
+    // Солвер для проекции на сетку
+    class MeshProjectionSolver {
     public:
         void init_context(
             sGridContext_ grid_,
-            const sParticlesContext_ particles_
+            const rrgsim::common::ParticlesInfo& particles_info
         );
 
         void convert_particles_to_grid(
-            const sParticlesContext_ particles_,
+            const sParticlesData_ particles_,
             sGridContext_ grid_
         );
 
+    protected:
+        virtual void init(
+            const sGridContext_ grid_
+        ) = 0;
+
+        virtual void assign_particles_to_cells(
+            const rrgsim::common::OverInfo& over,
+            const sParticlesData_ particles_,
+            sGridContext_ grid_
+        ) = 0;
+
+        virtual void deposit_mass(
+            const rrgsim::common::OverInfo& over,
+            const sParticlesData_ particles_,
+            sGridContext_ grid_
+        ) = 0;
+    };
+
+    // Солвер для интегрирования на сетке
+    class MeshSolver : public MeshProjectionSolver {
+    public:
         virtual void project_particles_acceleration_on_grid(
             const sParticlesContext_ particles_context_,
             sGridContext_ grid_context_
@@ -53,23 +84,6 @@ namespace rrgsim::mesh {
         virtual void project_grid_grav_on_particles(
             const sGridContext_ grid_context_,
             sParticlesContext_ particles_context_
-        ) = 0;
-
-    protected:
-        virtual void init(
-            const sGridContext_ grid_
-        ) = 0;
-
-        virtual void assign_particles_to_cells(
-            const rrgsim::common::OverInfo& over,
-            const sParticlesContext_ particles_context_,
-            sGridContext_ grid_context_
-        ) = 0;
-
-        virtual void deposit_mass(
-            const rrgsim::common::OverInfo& over,
-            const sParticlesContext_ particles_,
-            sGridContext_ grid_
         ) = 0;
     };
 

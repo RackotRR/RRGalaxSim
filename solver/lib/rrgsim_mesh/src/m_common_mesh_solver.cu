@@ -83,17 +83,17 @@ namespace rrgsim::mesh {
 
     } // detail
 
-void MeshSolver::init_context(
+void MeshProjectionSolver::init_context(
     sGridContext_ grid_,
-    const sParticlesContext_ particles_
+    const rrgsim::common::ParticlesInfo& particles_info
 )
 {
     tl::optional<OverInfo> mb_over;
-    auto over = [&mb_over, &grid_, &particles_, this](void) -> const OverInfo& {
+    auto over = [&mb_over, &grid_, &particles_info, this](void) -> const OverInfo& {
         if (false == mb_over.has_value()) {
             mb_over = OverInfo::calc(
                 rrgsim::common::get_grid_size(grid_->info),
-                particles_->info.ntotal
+                particles_info.ntotal
             );
         }
         return mb_over.value();
@@ -128,8 +128,8 @@ void MeshSolver::init_context(
 }
 
 
-void MeshSolver::convert_particles_to_grid(
-    const sParticlesContext_ particles_,
+void MeshProjectionSolver::convert_particles_to_grid(
+    const sParticlesData_ particles_,
     sGridContext_ grid_
 )
 {
@@ -141,7 +141,7 @@ void MeshSolver::convert_particles_to_grid(
         particles_->info.ntotal
     );
 
-    init_context(grid_, particles_);
+    init_context(grid_, particles_->info);
 
 	grid_->particles_cell_info_.set_zero();
 	grid_->cell_info_.set_zero();

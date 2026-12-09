@@ -7,6 +7,7 @@
 #include <spdlog/spdlog.h>
 
 #include "m_mesh_solver_rect.cuh"
+#include "m_mesh_utils.cuh"
 
 namespace rrgsim::mesh::rect {
 
@@ -46,7 +47,7 @@ namespace {
 
         // Линейный индекс ячейки (Morton-подобный порядок для пространственной локальности)
         // Используем чередование битов для лучшей когерентности
-        size_t i_cell = cell_index(ix, iy, iz);
+        size_t i_cell = rect_index_(ix, iy, iz);
 
         // Сохраняем номер ячейки для частицы
         particles_cell_info[i_part].cell_id = i_cell;
@@ -57,7 +58,7 @@ namespace {
     }
 
     /// @brief Вычисляет веса и индексы 8 узлов сетки для CIC-интерполяции в точке pos
-    __device__ __forceinline__ DataCIC
+    __device__ __forceinline__ DataCIC3
     deposit_CIC_rect_(const real3& pos) {
         const int  nx         = rect_grid_info_.nx;
         const real dx         = rect_grid_info_.dx;
@@ -86,7 +87,7 @@ namespace {
         real wy0 = 1 - fy, wy1 = fy;
         real wz0 = 1 - fz, wz1 = fz;
 
-        DataCIC data;
+        DataCIC3 data;
 
         data.weights[0b000] = wx0*wy0*wz0;
         data.weights[0b100] = wx1*wy0*wz0;
@@ -97,14 +98,14 @@ namespace {
         data.weights[0b011] = wx0*wy1*wz1;
         data.weights[0b111] = wx1*wy1*wz1;
 
-        data.indices[0b000] = cell_index(i0, j0, k0);
-        data.indices[0b100] = cell_index(i1, j0, k0);
-        data.indices[0b010] = cell_index(i0, j1, k0);
-        data.indices[0b110] = cell_index(i1, j1, k0);
-        data.indices[0b001] = cell_index(i0, j0, k1);
-        data.indices[0b101] = cell_index(i1, j0, k1);
-        data.indices[0b011] = cell_index(i0, j1, k1);
-        data.indices[0b111] = cell_index(i1, j1, k1);
+        data.indices[0b000] = rect_index_(i0, j0, k0);
+        data.indices[0b100] = rect_index_(i1, j0, k0);
+        data.indices[0b010] = rect_index_(i0, j1, k0);
+        data.indices[0b110] = rect_index_(i1, j1, k0);
+        data.indices[0b001] = rect_index_(i0, j0, k1);
+        data.indices[0b101] = rect_index_(i1, j0, k1);
+        data.indices[0b011] = rect_index_(i0, j1, k1);
+        data.indices[0b111] = rect_index_(i1, j1, k1);
 
         return data;
     }
@@ -124,7 +125,7 @@ namespace {
         auto data_CIC = deposit_CIC_rect_(pos);
 
         #pragma unroll
-        for (int i = 0; i < N_CIC; ++i) {
+        for (int i = 0; i < N_CIC3; ++i) {
             size_t index = data_CIC.indices[i];
             real weight = data_CIC.weights[i];
             atomicAdd(&cell_real[index], v * weight);
@@ -146,7 +147,7 @@ namespace {
         auto data_CIC = deposit_CIC_rect_(pos);
 
         #pragma unroll
-        for (int i = 0; i < N_CIC; ++i) {
+        for (int i = 0; i < N_CIC3; ++i) {
             size_t index = data_CIC.indices[i];
             real weight = data_CIC.weights[i];
             atomicAdd(&cell_real3[index].x, v.x * weight);
@@ -169,7 +170,7 @@ namespace {
         real value = 0;
 
         #pragma unroll
-        for (int i = 0; i < N_CIC; ++i) {
+        for (int i = 0; i < N_CIC3; ++i) {
             size_t index = data_CIC.indices[i];
             real weight = data_CIC.weights[i];
             value += weight * cell_real[index];
@@ -191,7 +192,7 @@ namespace {
         real3 value = make_real3(0, 0, 0);
 
         #pragma unroll
-        for (int i = 0; i < N_CIC; ++i) {
+        for (int i = 0; i < N_CIC3; ++i) {
             size_t index = data_CIC.indices[i];
             real weight = data_CIC.weights[i];
             value.x += weight * cell_real3[index].x;
@@ -225,38 +226,38 @@ namespace {
         const real DX = rect_grid_info_.dx;
         if (ix >= NX || iy >= NX || iz >= NX) return;
 
-        size_t xyz = cell_index(ix, iy, iz);
+        size_t xyz = rect_index_(ix, iy, iz);
 
         real3 dphi;
 
         if (ix == 0) {
-            dphi.x = cell_phi[cell_index(ix + 1, iy, iz)] - cell_phi[xyz];
+            dphi.x = cell_phi[rect_index_(ix + 1, iy, iz)] - cell_phi[xyz];
         }
         else if (ix == NX - 1) {
-            dphi.x = cell_phi[xyz] - cell_phi[cell_index(ix - 1, iy, iz)];
+            dphi.x = cell_phi[xyz] - cell_phi[rect_index_(ix - 1, iy, iz)];
         }
         else {
-            dphi.x = 0.5 * (cell_phi[cell_index(ix + 1, iy, iz)] - cell_phi[cell_index(ix - 1, iy, iz)]);
+            dphi.x = 0.5 * (cell_phi[rect_index_(ix + 1, iy, iz)] - cell_phi[rect_index_(ix - 1, iy, iz)]);
         }
 
         if (iy == 0) {
-            dphi.y = cell_phi[cell_index(ix, iy + 1, iz)] - cell_phi[xyz];
+            dphi.y = cell_phi[rect_index_(ix, iy + 1, iz)] - cell_phi[xyz];
         }
         else if (iy == NX - 1) {
-            dphi.y = cell_phi[xyz] - cell_phi[cell_index(ix, iy - 1, iz)];
+            dphi.y = cell_phi[xyz] - cell_phi[rect_index_(ix, iy - 1, iz)];
         }
         else {
-            dphi.y = 0.5 * (cell_phi[cell_index(ix, iy + 1, iz)] - cell_phi[cell_index(ix, iy - 1, iz)]);
+            dphi.y = 0.5 * (cell_phi[rect_index_(ix, iy + 1, iz)] - cell_phi[rect_index_(ix, iy - 1, iz)]);
         }
 
         if (iz == 0) {
-            dphi.z = cell_phi[cell_index(ix, iy, iz + 1)] - cell_phi[xyz];
+            dphi.z = cell_phi[rect_index_(ix, iy, iz + 1)] - cell_phi[xyz];
         }
         else if (iz == NX - 1) {
-            dphi.z = cell_phi[xyz] - cell_phi[cell_index(ix, iy, iz - 1)];
+            dphi.z = cell_phi[xyz] - cell_phi[rect_index_(ix, iy, iz - 1)];
         }
         else {
-            dphi.z = 0.5 * (cell_phi[cell_index(ix, iy, iz + 1)] - cell_phi[cell_index(ix, iy, iz - 1)]);
+            dphi.z = 0.5 * (cell_phi[rect_index_(ix, iy, iz + 1)] - cell_phi[rect_index_(ix, iy, iz - 1)]);
         }
 
         real coef = -1. / DX;
@@ -307,7 +308,7 @@ namespace {
 
         // Гравитационный потенциал: phi = -G * M / r
         const real G = 1.;
-        potential[cell_index(i, j, k)] = -G * total_mass / r;
+        potential[rect_index_(i, j, k)] = -G * total_mass / r;
     }
 } // namespace
 
@@ -324,7 +325,7 @@ void RectMeshSolver::init(
 
 void RectMeshSolver::assign_particles_to_cells(
     const rrgsim::common::OverInfo& over,
-    const sParticlesContext_ particles_,
+    const sParticlesData_ particles_,
     sGridContext_ grid_
 )
 {
@@ -338,7 +339,7 @@ void RectMeshSolver::assign_particles_to_cells(
 
 void RectMeshSolver::deposit_mass(
     const rrgsim::common::OverInfo& over,
-    const sParticlesContext_ particles_,
+    const sParticlesData_ particles_,
     sGridContext_ grid_
 )
 {

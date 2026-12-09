@@ -67,7 +67,7 @@ namespace {
             k += sph_grid_info_.np;
         }
 
-        const size_t i_cell = cell_index(i, j, k);
+        const size_t i_cell = sph_index_(i, j, k);
 
         // Сохраняем позицию внутри ячейки
         particles_cell_info[i_part].cell_id = (int)i_cell;
@@ -77,7 +77,7 @@ namespace {
         particles_cell_info[i_part].id_in_cell = pos;
     }
 
-    __device__ __forceinline__ DataCIC
+    __device__ __forceinline__ DataCIC3
     deposit_CIC_spherical_(const real3& pos) {
         using rrgsim::common::clamp;
 
@@ -98,7 +98,7 @@ namespace {
         u = clamp(u, 0., (real)(sph_grid_info_.nr - 1) - eps);
         v = clamp(v, 0., (real)(sph_grid_info_.nt - 1) - eps);
 
-        DataCIC data;
+        DataCIC3 data;
 
         const int i0 = (int)floor(u);
         const int j0 = (int)floor(v);
@@ -125,14 +125,14 @@ namespace {
         data.weights[0b011] = wx0*wy1*wz1;
         data.weights[0b111] = wx1*wy1*wz1;
 
-        data.indices[0b000] = cell_index(i0, j0, k0);
-        data.indices[0b100] = cell_index(i1, j0, k0);
-        data.indices[0b010] = cell_index(i0, j1, k0);
-        data.indices[0b110] = cell_index(i1, j1, k0);
-        data.indices[0b001] = cell_index(i0, j0, k1);
-        data.indices[0b101] = cell_index(i1, j0, k1);
-        data.indices[0b011] = cell_index(i0, j1, k1);
-        data.indices[0b111] = cell_index(i1, j1, k1);
+        data.indices[0b000] = sph_index_(i0, j0, k0);
+        data.indices[0b100] = sph_index_(i1, j0, k0);
+        data.indices[0b010] = sph_index_(i0, j1, k0);
+        data.indices[0b110] = sph_index_(i1, j1, k0);
+        data.indices[0b001] = sph_index_(i0, j0, k1);
+        data.indices[0b101] = sph_index_(i1, j0, k1);
+        data.indices[0b011] = sph_index_(i0, j1, k1);
+        data.indices[0b111] = sph_index_(i1, j1, k1);
 
         return data;
     }
@@ -152,7 +152,7 @@ namespace {
         auto data_CIC = deposit_CIC_spherical_(pos);
 
         #pragma unroll
-        for (int i = 0; i < N_CIC; ++i) {
+        for (int i = 0; i < N_CIC3; ++i) {
             size_t index = data_CIC.indices[i];
             real weight = data_CIC.weights[i];
             atomicAdd(&cell_real[index], v * weight);
@@ -174,7 +174,7 @@ namespace {
         auto data_CIC = deposit_CIC_spherical_(pos);
 
         #pragma unroll
-        for (int i = 0; i < N_CIC; ++i) {
+        for (int i = 0; i < N_CIC3; ++i) {
             size_t index = data_CIC.indices[i];
             real weight = data_CIC.weights[i];
             atomicAdd(&cell_real3[index].x, v.x * weight);
@@ -197,7 +197,7 @@ namespace {
         real value = 0;
 
         #pragma unroll
-        for (int i = 0; i < N_CIC; ++i) {
+        for (int i = 0; i < N_CIC3; ++i) {
             size_t index = data_CIC.indices[i];
             real weight = data_CIC.weights[i];
             value += weight * cell_real[index];
@@ -220,7 +220,7 @@ namespace {
         real3 value = make_real3(0, 0, 0);
 
         #pragma unroll
-        for (int i = 0; i < N_CIC; ++i) {
+        for (int i = 0; i < N_CIC3; ++i) {
             size_t index = data_CIC.indices[i];
             real weight = data_CIC.weights[i];
             value.x += weight * cell_real3[index].x;
@@ -258,7 +258,7 @@ namespace {
 
         if (i >= NR || j >= NT || k >= NP) return;
 
-        const size_t idx = cell_index(i, j, k);
+        const size_t idx = sph_index_(i, j, k);
 
         const real r_i    = cell_center_r_(i);
         const real th_i   = cell_center_theta_(j);
@@ -271,19 +271,19 @@ namespace {
 
         if (i == 0) {
             const real dr = cell_center_r_(i + 1) - r_i;
-            dgrav_dr = (cell_phi[cell_index(i + 1, j, k)] - cell_phi[idx]) / dr;
+            dgrav_dr = (cell_phi[sph_index_(i + 1, j, k)] - cell_phi[idx]) / dr;
         }
         else if (i == NR - 1) {
             const real dr = r_i - cell_center_r_(i - 1);
-            dgrav_dr = (cell_phi[idx] - cell_phi[cell_index(i - 1, j, k)]) / dr;
+            dgrav_dr = (cell_phi[idx] - cell_phi[sph_index_(i - 1, j, k)]) / dr;
         }
         else {
             const real hL = r_i - cell_center_r_(i - 1);
             const real hR = cell_center_r_(i + 1) - r_i;
 
-            const real fm = cell_phi[cell_index(i - 1, j, k)];
+            const real fm = cell_phi[sph_index_(i - 1, j, k)];
             const real f0 = cell_phi[idx];
-            const real fp = cell_phi[cell_index(i + 1, j, k)];
+            const real fp = cell_phi[sph_index_(i + 1, j, k)];
 
             // взвешенная центральная разность для неравномерной сетки
             dgrav_dr = (hR * (f0 - fm) / hL + hL * (fp - f0) / hR) / (hL + hR);
@@ -296,19 +296,19 @@ namespace {
 
         if (j == 0) {
             const real dth = cell_center_theta_(j + 1) - th_i;
-            dgrav_dtheta = (cell_phi[cell_index(i, j + 1, k)] - cell_phi[idx]) / dth;
+            dgrav_dtheta = (cell_phi[sph_index_(i, j + 1, k)] - cell_phi[idx]) / dth;
         }
         else if (j == NT - 1) {
             const real dth = th_i - cell_center_theta_(j - 1);
-            dgrav_dtheta = (cell_phi[idx] - cell_phi[cell_index(i, j - 1, k)]) / dth;
+            dgrav_dtheta = (cell_phi[idx] - cell_phi[sph_index_(i, j - 1, k)]) / dth;
         }
         else {
             const real hL = th_i - cell_center_theta_(j - 1);
             const real hR = cell_center_theta_(j + 1) - th_i;
 
-            const real fm = cell_phi[cell_index(i, j - 1, k)];
+            const real fm = cell_phi[sph_index_(i, j - 1, k)];
             const real f0 = cell_phi[idx];
-            const real fp = cell_phi[cell_index(i, j + 1, k)];
+            const real fp = cell_phi[sph_index_(i, j + 1, k)];
 
             dgrav_dtheta = (hR * (f0 - fm) / hL + hL * (fp - f0) / hR) / (hL + hR);
         }
@@ -323,8 +323,8 @@ namespace {
             const int kp = (k + 1) % NP;
             const int km = (k - 1 + NP) % NP;
 
-            const real fp = cell_phi[cell_index(i, j, kp)];
-            const real fm = cell_phi[cell_index(i, j, km)];
+            const real fp = cell_phi[sph_index_(i, j, kp)];
+            const real fm = cell_phi[sph_index_(i, j, km)];
 
             real diff = fp - fm;
 
@@ -364,7 +364,7 @@ void SphMeshSolver::init(
 
 void SphMeshSolver::assign_particles_to_cells(
     const rrgsim::common::OverInfo& over,
-    const sParticlesContext_ particles_,
+    const sParticlesData_ particles_,
     sGridContext_ grid_
 )
 {
@@ -378,7 +378,7 @@ void SphMeshSolver::assign_particles_to_cells(
 
 void SphMeshSolver::deposit_mass(
     const rrgsim::common::OverInfo& over,
-    const sParticlesContext_ particles_,
+    const sParticlesData_ particles_,
     sGridContext_ grid_
 )
 {
@@ -473,7 +473,7 @@ SphMeshSolver::grid_info(
         return *sph_grid_info;
     }
     else {
-        throw std::runtime_error{ "SphGridInfo::grid_info met unexpected grid info variant" };
+        throw std::runtime_error{ "SphMeshSolver::grid_info met unexpected grid info variant" };
     }
 }
 

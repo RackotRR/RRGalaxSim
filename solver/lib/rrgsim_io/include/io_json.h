@@ -28,7 +28,8 @@ namespace nlohmann {
     template <>
     struct adl_serializer<rrgsim::common::GridInfoVariant> {
         static constexpr const char RECT_NAME[] = "rect";
-        static constexpr const char SPH_NAME[] = "sphere";
+        static constexpr const char SPH_NAME[] = "sph";
+        static constexpr const char POLAR_NAME[] = "polar";
 
         static void to_json(json& j, const rrgsim::common::GridInfoVariant& s);
         static void from_json(const json& j, rrgsim::common::GridInfoVariant& s);

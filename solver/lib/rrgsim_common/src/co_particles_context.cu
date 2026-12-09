@@ -17,7 +17,22 @@ void ParticlesContext::fill_device_data(
     this->iter = context_->iter;
 }
 
-
+sParticlesData_
+initialize_particles_data_(
+    const common::ParticlesData& particles_data
+)
+{
+    spdlog::debug("Initialize device particles data");
+    sParticlesContext_ context = std::make_shared<ParticlesContext_>();
+    context->pos_ = particles_data.pos;
+    context->vel_ = particles_data.vel;
+    context->mass_ = particles_data.mass;
+    context->soft2_ = particles_data.soft2;
+    context->info = particles_data.info;
+    RR::CUDA::CuCopyToSymbol(context->info, rrgsim::common::particles_info_, RR::CUDA::ToDevice);
+    spdlog::info("initialize_particles_data_: GPU memory occupied now - {} MB", CuDarray<real>::get_total_allocated_mb());
+    return context;
+}
 
 sParticlesContext_
 initialize_particles_context_(

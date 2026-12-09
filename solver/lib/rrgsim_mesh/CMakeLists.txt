@@ -5,6 +5,7 @@ add_library(${PROJECT_NAME} STATIC
     src/m_common_mesh_solver.cu
     src/m_mesh_solver_rect.cu
     src/m_mesh_solver_sph.cu
+    src/m_mesh_solver_polar.cu
 )
 
 target_include_directories(${PROJECT_NAME}

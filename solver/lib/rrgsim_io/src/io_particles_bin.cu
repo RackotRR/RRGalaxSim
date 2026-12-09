@@ -154,12 +154,12 @@ namespace rrgsim::io {
                 const std::string dump_name = fmt::format("{}_{:>5d}.bin", component_name, iteration);
                 const fs::path bin_path = bin_dir / dump_name;
                 if (!fs::exists(bin_path) || !fs::is_regular_file(bin_path)) {
-                    throw std::runtime_error{ fmt::format("Invalid path: {}", bin_path) };
+                    throw std::runtime_error{ fmt::format("Invalid path: {}", bin_path.string()) };
                 }
 
                 std::ifstream stream{ bin_dir / dump_name, std::ios::binary };
                 if (!stream) {
-                    throw std::runtime_error{ fmt::format("Can't open bin file: {}", bin_path) };
+                    throw std::runtime_error{ fmt::format("Can't open bin file: {}", bin_path.string()) };
                 }
 
                 int n = 0;

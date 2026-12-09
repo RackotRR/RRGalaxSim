@@ -49,13 +49,13 @@ namespace rrgsim::mesh::sph {
 
         void assign_particles_to_cells(
             const rrgsim::common::OverInfo& over,
-            const sParticlesContext_ particles_context_,
+            const sParticlesData_ particles_,
             sGridContext_ grid_context_
         ) override;
 
         void deposit_mass(
             const rrgsim::common::OverInfo& over,
-            const sParticlesContext_ particles_,
+            const sParticlesData_ particles_,
             sGridContext_ grid_
         ) override;
     };

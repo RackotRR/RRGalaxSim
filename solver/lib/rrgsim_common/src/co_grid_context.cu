@@ -35,18 +35,6 @@ size_t get_grid_size(const GridInfoVariant& grid_info) {
     }
 }
 
-void fill_in_grid_info_(const GridInfoVariant& grid_info) {
-    if (auto rect_grid_info = std::get_if<RectGridInfo>(&grid_info); rect_grid_info)  {
-        RR::CUDA::CuCopyToSymbol(*rect_grid_info, rrgsim::common::rect_grid_info_, RR::CUDA::ToDevice);
-    }
-    else if (auto sph_grid_info = std::get_if<SphGridInfo>(&grid_info); sph_grid_info) {
-        RR::CUDA::CuCopyToSymbol(*sph_grid_info, rrgsim::common::sph_grid_info_, RR::CUDA::ToDevice);
-    }
-    else {
-        throw std::runtime_error{ "fill_in_grid_info_ with invalid grid_info variant" };
-    }
-}
-
 sGridContext_
 initialize_grid_context_(
     GridInfoVariant grid_info
@@ -64,7 +52,6 @@ initialize_grid_context_(
     context_->acc_ = CuDarray<real3>(N);
 
     context_->info = grid_info;
-    fill_in_grid_info_(grid_info);
 
     spdlog::info("initialize_grid_context_: GPU memory occupied now - {} MB", CuDarray<real>::get_total_allocated_mb());
 

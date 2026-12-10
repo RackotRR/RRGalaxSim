@@ -5,46 +5,45 @@
 
 namespace rrgsim::processor {
 
-static void from_json(const nlohmann::json& json, GalaxyInputFormat& input_format) {
+static GalaxyInputFormat parse_galaxy_input_format(const nlohmann::json& json) {
     std::string s = json.get<std::string>();
     if (INPUT_FORMAT_KHRAPOV_SPH_SGDM == s) {
-        input_format = GalaxyInputFormat::Khrapov_SPH_SGDM;
+        return GalaxyInputFormat::Khrapov_SPH_SGDM;
     }
     else if (INPUT_FORMAT_KHRAPOV_NBODY_SDM == s) {
-        input_format = GalaxyInputFormat::Khrapov_NBody_SDM;
+        return GalaxyInputFormat::Khrapov_NBody_SDM;
     }
     else if (INPUT_FORMAT_RRGSIM == s) {
-        input_format = GalaxyInputFormat::RRGSIM;
+        return GalaxyInputFormat::RRGSIM;
     }
     else {
-        throw std::runtime_error{ "from_json(GalaxyInputFormat): unknown format" };
+        throw std::runtime_error{ "parse_galaxy_input_format: unknown format" };
     }
 }
-static void to_json(nlohmann::json& json, const GalaxyInputFormat& input_format) {
+static nlohmann::json serialize_galaxy_input_format(const GalaxyInputFormat& input_format) {
     switch (input_format) {
     case GalaxyInputFormat::Khrapov_NBody_SDM:
-        json = INPUT_FORMAT_KHRAPOV_NBODY_SDM;
-        break;
+        return nlohmann::json{ INPUT_FORMAT_KHRAPOV_NBODY_SDM };
     case GalaxyInputFormat::Khrapov_SPH_SGDM:
-        json = INPUT_FORMAT_KHRAPOV_SPH_SGDM;
-        break;
+        return nlohmann::json{ INPUT_FORMAT_KHRAPOV_SPH_SGDM };
     case GalaxyInputFormat::RRGSIM:
-        json = INPUT_FORMAT_RRGSIM;
-        break;
+        return nlohmann::json{ INPUT_FORMAT_RRGSIM };
 
     default:
-        throw std::runtime_error{ "to_json(GalaxyInputFormat): unknown format" };
+        throw std::runtime_error{ "serialize_galaxy_input_format: unknown format" };
     }
 }
 static void from_json(const nlohmann::json& json, ProcConfig& config) {
     config.processing_type = ProcessingType::CylindricProjection;
-    json.at("input_format").get_to(config.input_format);
+    config.input_format = parse_galaxy_input_format(json.at("input_format"));
     json.at("grid_info").get_to(config.grid_info);
+    json.at("iterations").get_to(config.target_iterations);
 }
 static void to_json(nlohmann::json& json, const ProcConfig& config) {
     json["processing_type"] = "CYLINDRIC_PROJECTION";
-    json["input_format"] = config.input_format;
+    json["input_format"] = serialize_galaxy_input_format(config.input_format);
     json["grid_info"] = config.grid_info;
+    json["iterations"] = config.target_iterations;
 }
 
 ProcConfig parse_config(

@@ -1,4 +1,5 @@
 #include <iostream>
+#include <set>
 #include <filesystem>
 #include <fstream>
 #include <algorithm>
@@ -81,13 +82,23 @@ tl::optional<GalaxyInputFormat> check_input_format(
 
 int main(int argc, char** argv) {
     try {
-        if (argc != 2) {
+        fs::path path_to_experiment;
+
+        if (argc == 2) {
+            path_to_experiment = std::string{ argv[1] };
+        }
+        else {
             std::cerr << "Call format: rrgsim_processor_app path-to-experiment-dir" << std::endl;
             std::cerr << "Note: path-to-experiment-dir has to contain rrgsim_processor.json" << std::endl;
-            throw std::invalid_argument{ "Invalid call format." };
+
+            if (argc == 1) {
+                path_to_experiment = fs::current_path();
+            }
+            else {
+                throw std::invalid_argument{ "Invalid call format." };
+            }
         }
 
-        const fs::path path_to_experiment = std::string{ argv[1] };
         if (!fs::exists(path_to_experiment) || !fs::is_directory(path_to_experiment)) {
             throw std::runtime_error{
                 fmt::format("Path to experiment : '{}' not exists.", path_to_experiment.string())
@@ -103,12 +114,6 @@ int main(int argc, char** argv) {
             // проверяем, чем является проект
             const auto mb_input_format = check_input_format(path_to_experiment);
             if (!mb_input_format.has_value()) {
-
-                // пишем дефолтный конфиг для примера
-                auto config_str = serialize_config(default_config());
-                std::ofstream stream{ path_to_config };
-                stream << config_str << std::endl;
-
                 throw std::runtime_error{
                     fmt::format("Can't guess input format. Provide it in {}.", path_to_config.string())
                 };
@@ -117,6 +122,11 @@ int main(int argc, char** argv) {
             config.grid_info = default_grid_info();
             config.input_format = mb_input_format.value();
             config.processing_type = ProcessingType::CylindricProjection;
+
+            // пишем дефолтный конфиг для примера
+            auto config_str = serialize_config(config);
+            std::ofstream stream{ path_to_config };
+            stream << config_str << std::endl;
         }
         else {
             config = parse_config(path_to_config);
@@ -146,24 +156,23 @@ int main(int argc, char** argv) {
             }
             const auto& khrapov_start_galaxies = expected_khrapov_start_galaxies.value();
 
-            auto print_surface_density = [&config](
+            auto print_polar_data = [&config](
                 const fs::path& dir,
-                size_t iteration,
-                const std::vector<real>& surface_density
+                const std::string& filename,
+                const std::vector<real>& data
             )
             {
-                auto filename = fmt::format("{}.csv", iteration);
-                auto dirname = "surface_density";
-                fs::create_directories(dir / dirname);
-                std::ofstream stream{ dir / dirname / filename };
+                std::ofstream stream{ dir / filename };
 
                 stream << "r,phi,surface_density" << std::endl;
                 for (size_t ir = 0; ir < config.grid_info.nr; ++ir) {
                     for (size_t ip = 0; ip < config.grid_info.np; ++ip) {
-                        stream << rrgsim::mesh::polar::cell_center_r(ir, config.grid_info) << ","
-                               << rrgsim::mesh::polar::cell_center_phi(ip, config.grid_info) << ","
-                               << surface_density[rrgsim::mesh::polar::polar_index(ir, ip, config.grid_info)]
-                               << std::endl;
+                        stream << fmt::format(
+                            "{:.10f},{:.10f},{:.10f}",
+                            rrgsim::mesh::polar::cell_center_r(ir, config.grid_info),
+                            rrgsim::mesh::polar::cell_center_phi(ip, config.grid_info),
+                            data[rrgsim::mesh::polar::polar_index(ir, ip, config.grid_info)]
+                        ) << std::endl;
                     }
                 }
 
@@ -195,11 +204,34 @@ int main(int argc, char** argv) {
                     grid_
                 );
                 proj_->surface_density_diff_.to_vector(surface_density_diff);
-                print_surface_density(
-                    path_to_experiment / "processing",
-                    iteration,
+
+                auto out_dir = path_to_experiment / "processing";
+                fs::create_directories(out_dir);
+
+                print_polar_data(
+                    out_dir,
+                    fmt::format("surface_density_diff_{:>5d}.csv", iteration),
                     surface_density_diff
                 );
+                print_polar_data(
+                    out_dir,
+                    fmt::format("surface_density_{:>5d}.csv", iteration),
+                    grid_->rho_.to_vector()
+                );
+
+                {
+                    std::ofstream stream{ out_dir / fmt::format("avg_{:>5d}.csv", iteration) };
+                    auto avg = proj_->r_avg_surface_density_.to_vector();
+
+                    stream << "r,avg_surface_density" << std::endl;
+                    for (size_t ir = 0; ir < config.grid_info.nr; ++ir) {
+                        stream << fmt::format(
+                            "{:.10f},{:.10f}",
+                            rrgsim::mesh::polar::cell_center_r(ir, config.grid_info),
+                            avg[ir]
+                        ) << std::endl;
+                    }
+                }
             };
 
             if (config.target_iterations.size() > 0) {
@@ -211,7 +243,32 @@ int main(int argc, char** argv) {
                 );
             }
             else {
-                throw std::runtime_error{ "NOT IMPLEMENTED" };
+                std::set<int> iterations;
+                for (const auto& entry : fs::directory_iterator(path_to_experiment / "bin")) {
+                    if (entry.is_regular_file()) {
+                        const auto filename = entry.path().stem().string();
+                        if (filename.size() < 3) {
+                            continue;
+                        }
+
+                        std::string_view file_code = filename;
+
+                        if (file_code.starts_with("DM_")) {
+                            iterations.insert(std::atoi(file_code.data() + 3));
+                        }
+                        else if (file_code.starts_with("S_")) {
+                            iterations.insert(std::atoi(file_code.data() + 2));
+                        }
+                        else if (file_code.starts_with("G_")) {
+                            iterations.insert(std::atoi(file_code.data() + 2));
+                        }
+                    }
+                }
+                std::for_each(
+                    iterations.begin(),
+                    iterations.end(),
+                    process_iteration
+                );
             }
         }
 

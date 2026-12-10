@@ -61,7 +61,6 @@ namespace rrgsim::common {
     using sGridContext = std::shared_ptr<GridContext>;
 
     size_t get_grid_size(const GridInfoVariant& grid_info);
-    void fill_in_grid_info_(const GridInfoVariant& grid_info);
 
     sGridContext_
     initialize_grid_context_(

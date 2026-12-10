@@ -170,9 +170,7 @@ namespace rrgsim::io {
 
                 // количество частиц в файле и в конфиге может различаться
                 if (n != target_n) {
-                    throw std::runtime_error{
-                        fmt::format("N component {} mismatch! Expected: {}, meet: {}", component_name, target_n, n)
-                    };
+                    spdlog::warn("N component {} mismatch! Expected: {}, meet: {}", component_name, target_n, n);
                 }
 
                 // заполняем soft. память уже выделена, остальные параметры будут заполнены позже
@@ -199,7 +197,7 @@ namespace rrgsim::io {
                 }
 
                 // парсим частицы
-                for (size_t comp_i = 0; comp_i < n; ++comp_i) {
+                for (size_t comp_i = 0; comp_i < target_n; ++comp_i) {
                     parse_func(stream);
                 }
             };

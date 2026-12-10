@@ -8,7 +8,7 @@ namespace rrgsim::processor {
     using rrgsim::io::GalaxyInputFormat;
 
     constexpr const char INPUT_FORMAT_KHRAPOV_SPH_SGDM[] = "Khrapov_SPH_SGDM";
-    constexpr const char INPUT_FORMAT_KHRAPOV_NBODY_SDM[] = "Khrapov_SPH_SGDM";
+    constexpr const char INPUT_FORMAT_KHRAPOV_NBODY_SDM[] = "Khrapov_NBODY_SDM";
     constexpr const char INPUT_FORMAT_RRGSIM[] = "RRGSIM";
 
     enum class ProcessingType {

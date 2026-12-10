@@ -23,7 +23,7 @@ namespace rrgsim::processor {
                 total += cell_surface_density_[rrgsim::mesh::polar::polar_index_(ir, ip)];
             }
 
-            r_avg_cell_surface_density_[ir] = total;
+            r_avg_cell_surface_density_[ir] = total / polar_grid_info_.np;
         }
 
         __global__ void calc_surface_density_diff_(

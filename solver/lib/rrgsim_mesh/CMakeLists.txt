@@ -21,6 +21,7 @@ target_link_libraries(${PROJECT_NAME}
 
 add_executable(${PROJECT_NAME}_test
     test/m_mesh_solver_rect_test.cu
+    test/m_mesh_solver_sph_test.cu
     test/main.cpp
 )
 target_link_libraries(${PROJECT_NAME}_test

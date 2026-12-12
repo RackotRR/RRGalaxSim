@@ -243,6 +243,47 @@ namespace {
         }
     }
 
+    __global__ void calc_grav_by_center_of_mass_sph_(
+        real* __restrict__ potential,
+        real3 center_of_mass,
+        real total_mass
+    ) {
+        const int nr = sph_grid_info_.nr;
+        const int nt = sph_grid_info_.nt;
+        const int np = sph_grid_info_.np;
+
+        for (int k = blockIdx.z * blockDim.z + threadIdx.z; k < np; k += blockDim.z * gridDim.z) {
+            const real phi     = cell_center_phi_(k);
+            const real sin_phi = sin(phi);
+            const real cos_phi = cos(phi);
+
+            for (int j = blockIdx.y * blockDim.y + threadIdx.y; j < nt; j += blockDim.y * gridDim.y) {
+                const real theta     = cell_center_theta_(j);
+                const real sin_theta = sin(theta);
+                const real cos_theta = cos(theta);
+
+                const real dir_x = sin_theta * cos_phi;
+                const real dir_y = sin_theta * sin_phi;
+                const real dir_z = cos_theta;
+
+                for (int i = blockIdx.x * blockDim.x + threadIdx.x; i < nr; i += blockDim.x * gridDim.x) {
+                    const real r = cell_center_r_(i);
+
+                    const real dx = r * dir_x - center_of_mass.x;
+                    const real dy = r * dir_y - center_of_mass.y;
+                    const real dz = r * dir_z - center_of_mass.z;
+
+                    const real dist2 = dx * dx + dy * dy + dz * dz;
+                    const size_t idx = sph_index_(i, j, k);
+
+                    potential[idx] = (dist2 > static_cast<real>(0))
+                        ? (-total_mass / sqrt(dist2))
+                        : static_cast<real>(0);
+                }
+            }
+        }
+    }
+
     __global__ void calc_acceleration_field_sph_(
         real3* __restrict__ cell_acc,
         const real* __restrict__ cell_phi
@@ -461,7 +502,21 @@ void SphMeshSolver::calc_grav_by_center_of_mass(
     real total_mass
 )
 {
-    throw std::runtime_error{ "Not implemented" };
+    using rrgsim::common::BLOCK_SIZE_IN_3D;
+    using rrgsim::common::OverInfo;
+
+    dim3 threads_per_block{ BLOCK_SIZE_IN_3D, BLOCK_SIZE_IN_3D, BLOCK_SIZE_IN_3D };
+    dim3 blocks_per_grid{
+        static_cast<unsigned>(OverInfo::split_into_blocks(grid_info(grid_).nr, BLOCK_SIZE_IN_3D)),
+        static_cast<unsigned>(OverInfo::split_into_blocks(grid_info(grid_).nt, BLOCK_SIZE_IN_3D)),
+        static_cast<unsigned>(OverInfo::split_into_blocks(grid_info(grid_).np, BLOCK_SIZE_IN_3D))
+    };
+    grid_->grav_curr_.set_zero();
+    RR::CUDA::CuCall(calc_grav_by_center_of_mass_sph_, blocks_per_grid, threads_per_block) (
+        grid_->grav_curr_,
+        center_of_mass,
+        total_mass
+    );
 }
 
 const rrgsim::common::SphGridInfo&

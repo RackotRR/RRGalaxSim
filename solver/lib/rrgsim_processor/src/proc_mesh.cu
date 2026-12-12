@@ -1,7 +1,7 @@
 #include "proc_mesh.cuh"
 #include <co_device_structs.cuh>
 #include <co_device_utils.cuh>
-#include <m_mesh_utils.cuh>
+#include <m_mesh_utils_polar.cuh>
 
 namespace rrgsim::processor {
 

@@ -7,7 +7,7 @@
 #include <spdlog/spdlog.h>
 
 #include "m_mesh_solver_rect.cuh"
-#include "m_mesh_utils.cuh"
+#include "m_mesh_utils_rect.cuh"
 
 namespace rrgsim::mesh::rect {
 

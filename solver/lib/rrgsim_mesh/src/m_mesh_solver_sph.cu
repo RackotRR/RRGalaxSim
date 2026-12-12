@@ -1,5 +1,5 @@
 #include "m_mesh_solver_sph.cuh"
-#include "m_mesh_utils.cuh"
+#include "m_mesh_utils_sph.cuh"
 #include <co_device_utils.cuh>
 #include <spdlog/spdlog.h>
 
@@ -14,18 +14,6 @@ using rrgsim::common::OverInfo;
 using RR::CUDA::CuDarray;
 
 namespace {
-
-    __device__ real sph_cell_volume(int ri) {
-        using rrgsim::common::cube;
-
-        const real x_in  = (real)ri       / (real)sph_grid_info_.nr;
-        const real x_out = (real)(ri + 1) / (real)sph_grid_info_.nr;
-        // r³ = R³ · x^(3p)
-        const real r3 = cube(sph_grid_info_.radius_max) *
-                        (pow(x_out, 3. * sph_grid_info_.proj_r_degree) - pow(x_in, 3. * sph_grid_info_.proj_r_degree));
-        const real dOmega = 4 * PI / (real)(sph_grid_info_.nt * sph_grid_info_.np);
-        return r3 * dOmega * (1. / 3.);
-    }
 
     __global__ void assign_particles_to_cells_spherical_(
         const real3* __restrict__ particles_pos,

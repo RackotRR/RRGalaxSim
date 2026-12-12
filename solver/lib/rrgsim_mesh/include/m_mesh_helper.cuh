@@ -21,6 +21,9 @@ namespace rrgsim::mesh {
         // моделируемый объём
         virtual real calc_volume() const = 0;
 
+        // объём ячейки
+        virtual real calc_cell_volume(int i, int j, int k) const = 0;
+
         // минимальный шаг по координате
         virtual real calc_min_dr() const = 0;
 
@@ -50,6 +53,10 @@ namespace rrgsim::mesh {
 
         real calc_volume() const override {
             return rrgsim::common::cube(rect_info.domain_l);
+        }
+
+        real calc_cell_volume(int, int, int) const override {
+            return rrgsim::common::cube(rect_info.dx);
         }
 
         real calc_min_dr() const override {
@@ -91,6 +98,10 @@ namespace rrgsim::mesh {
         real calc_volume() const override {
             double R3 = rrgsim::common::cube(sph_info.radius_max);
             return 4. / 3. * PI * R3;
+        }
+
+        real calc_cell_volume(int i, int, int) const override {
+            return rrgsim::mesh::sph::sph_cell_volume(i, sph_info);
         }
 
         real calc_min_dr() const override {

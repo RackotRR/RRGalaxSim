@@ -1,0 +1,30 @@
+#pragma once
+#include <co_types.h>
+#include <co_device_structs.cuh>
+
+namespace rrgsim::mesh::rect {
+
+    inline __host__ __device__
+    size_t rect_index(int i, int j, int k, const rrgsim::common::RectGridInfo& rect_grid_info) {
+        return (size_t)i
+            +  (size_t)rect_grid_info.nx * (size_t)j
+            +  (size_t)rect_grid_info.nx * rect_grid_info.nx * (size_t)k;
+    }
+    inline __device__
+    size_t rect_index_(int i, int j, int k) {
+        return rect_index(i, j, k, rrgsim::common::rect_grid_info_);
+    }
+
+    inline __host__ __device__
+    real cell_center_x(
+        int i,
+        const rrgsim::common::RectGridInfo& rect_grid_info
+    ) {
+        return rect_grid_info.domain_min + (i + 0.5) * rect_grid_info.dx;
+    }
+    inline __device__
+    real cell_center_x_(int i) {
+        return cell_center_x(i, rrgsim::common::rect_grid_info_);
+    }
+
+} // namespace rrgsim::mesh::rect

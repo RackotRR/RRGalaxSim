@@ -3,7 +3,7 @@
 #include <co_info_structs.h>
 #include <co_grid_context.cuh>
 #include <co_particles_context.cuh>
-#include <m_mesh_utils.cuh>
+#include <m_mesh_utils_rect.cuh>
 #include <m_common_mesh_solver.cuh>
 #include <m_mesh_solver_rect.cuh>
 

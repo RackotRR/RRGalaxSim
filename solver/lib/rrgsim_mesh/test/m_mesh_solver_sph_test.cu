@@ -28,19 +28,10 @@ SphGridInfo make_test_sph_grid_info(
 
 } // namespace
 
-// ============================================================================
-// 1. Тесты построения клеточной структуры (assign_particles_to_cells)
-// ============================================================================
-
 TEST("SphMeshSolver: particle assignment conserves total particle count and cell indexing") {
     const SphGridInfo gi = make_test_sph_grid_info();
     rrgsim::mesh::test::check_particle_assignment(gi);
 }
-
-
-// ============================================================================
-// 2. Тесты консервативности массы и моментов (deposit_mass)
-// ============================================================================
 
 TEST("SphMeshSolver: single particle mass conservation at cell center, face, edge, vertex, and general point") {
     const SphGridInfo gi = make_test_sph_grid_info();
@@ -96,6 +87,16 @@ TEST("SphMeshSolver: volume conservation") {
 }
 
 TEST("SphMeshSolver: cloud mass and center-of-mass conservation (0th and 1st moments)") {
-    const SphGridInfo gi = make_test_sph_grid_info(512, 512, 128);
+    const SphGridInfo gi = make_test_sph_grid_info(256, 256, 128);
     rrgsim::mesh::test::check_cloud_mass_and_center_of_mass_conservation(gi);
+}
+
+TEST("SphMeshSolver: Grid-to-Particle preserves constant potential and acceleration fields") {
+    const SphGridInfo gi = make_test_sph_grid_info();
+    rrgsim::mesh::test::check_mesh_to_particles_constant_fields(gi);
+}
+
+TEST("SphMeshSolver: Adjoint consistency (energy conservation) between deposit_mass and G2P") {
+    const SphGridInfo gi = make_test_sph_grid_info();
+    rrgsim::mesh::test::check_potential_energy_conservation(gi);
 }

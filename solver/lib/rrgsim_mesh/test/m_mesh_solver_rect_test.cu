@@ -36,7 +36,7 @@ TEST("RectMeshSolver: particle assignment conserves total particle count and cel
 // ============================================================================
 
 TEST("RectMeshSolver: single particle mass conservation at cell center, face, edge, vertex, and general point") {
-    const RectGridInfo gi = make_test_rect_grid_info(32, static_cast<real>(10.0), static_cast<real>(3.0));
+    const RectGridInfo gi = make_test_rect_grid_info();
     auto mesh_helper = rrgsim::mesh::make_mesh_helper(gi);
 
     const real3 center = mesh_helper->cell_center(16, 16, 16);
@@ -62,11 +62,21 @@ TEST("RectMeshSolver: single particle mass conservation at cell center, face, ed
 }
 
 TEST("RectMeshSolver: volume conservation") {
-    const RectGridInfo gi = make_test_rect_grid_info(32, static_cast<real>(10.0), static_cast<real>(3.0));
+    const RectGridInfo gi = make_test_rect_grid_info();
     rrgsim::mesh::test::check_volume_conservation(gi);
 }
 
 TEST("RectMeshSolver: cloud mass and center-of-mass conservation (0th and 1st moments)") {
-    const RectGridInfo gi = make_test_rect_grid_info(32, static_cast<real>(10.0), static_cast<real>(3.0));
+    const RectGridInfo gi = make_test_rect_grid_info();
     rrgsim::mesh::test::check_cloud_mass_and_center_of_mass_conservation(gi);
+}
+
+TEST("RectMeshSolver: Grid-to-Particle preserves constant potential and acceleration fields") {
+    const RectGridInfo gi = make_test_rect_grid_info();
+    rrgsim::mesh::test::check_mesh_to_particles_constant_fields(gi);
+}
+
+TEST("RectMeshSolver: Adjoint consistency (energy conservation) between deposit_mass and G2P") {
+    const RectGridInfo gi = make_test_rect_grid_info();
+    rrgsim::mesh::test::check_potential_energy_conservation(gi);
 }

@@ -51,19 +51,19 @@ TEST("SphMeshSolver: single particle mass conservation at cell center, face, edg
 
     const std::vector<real3> test_positions = {
         // центр ячейки
-        center,
+        mesh_helper->pos_to_rect(center),
         // грань ячейки
-        real3{
+        mesh_helper->pos_to_rect({
             rrgsim::mesh::sph::cell_i_to_r(16, gi),
-            center.y,
-            center.z
-        },
+            theta,
+            phi
+        }),
         // ребро
-        real3{
+        mesh_helper->pos_to_rect({
             rrgsim::mesh::sph::cell_i_to_r(16, gi),
             rrgsim::mesh::sph::cell_j_to_theta(16, gi),
-            center.z
-        },
+            phi
+        }),
         // центр системы
         real3{
             static_cast<real>(0.0),
@@ -71,16 +71,16 @@ TEST("SphMeshSolver: single particle mass conservation at cell center, face, edg
             static_cast<real>(0.0)
         },
         // полюс
-        real3{
-            center.x,
+        mesh_helper->pos_to_rect({
+            r,
             static_cast<real>(0.0),
-            center.z
-        },
+            phi
+        }),
         // произвольная точка
         real3{
             static_cast<real>(0.23) * gi.radius_max,
-            static_cast<real>(0.41),
-            static_cast<real>(0.17)
+            static_cast<real>(0.41) * gi.radius_max,
+            static_cast<real>(0.17) * gi.radius_max
         }
     };
 
@@ -90,7 +90,12 @@ TEST("SphMeshSolver: single particle mass conservation at cell center, face, edg
     );
 }
 
-TEST("SphMeshSolver: cloud mass and center-of-mass conservation (0th and 1st moments)") {
+TEST("SphMeshSolver: volume conservation") {
     const SphGridInfo gi = make_test_sph_grid_info();
+    rrgsim::mesh::test::check_volume_conservation(gi);
+}
+
+TEST("SphMeshSolver: cloud mass and center-of-mass conservation (0th and 1st moments)") {
+    const SphGridInfo gi = make_test_sph_grid_info(512, 512, 128);
     rrgsim::mesh::test::check_cloud_mass_and_center_of_mass_conservation(gi);
 }

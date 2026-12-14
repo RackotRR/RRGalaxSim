@@ -73,7 +73,7 @@ namespace {
         real3 sph = coord_rect_to_spherical(pos);
 
         // ----- Сферические -> Вычислительные [0..1] -----
-        auto [xr, xt, xp] = coord_spherical_to_uniform(sph, sph_grid_info_);
+        auto [xr, xt, xp] = coord_spherical_to_uniform_(sph);
 
         // ----- Индексы центров ячеек -----
         //   r, θ, φ — со сдвигом -0.5    (центры в (i+1/2)/N)
@@ -357,11 +357,6 @@ namespace {
 
             real diff = fp - fm;
 
-            // "разворачиваем" разность через 2*pi при переходе через границу
-            if (km > kp) {
-                diff += 2 * PI;
-            }
-
             const real dphi = 2 * PI / NP;
             dgrav_dphi = diff / (2 * dphi);
         }
@@ -372,10 +367,12 @@ namespace {
         const real inv_r      = 1 / r_i;
         const real inv_r_sin  = 1 / (r_i * sin_th);
 
-        cell_acc[idx] = make_real3(
-            -dgrav_dr,
-            -inv_r * dgrav_dtheta,
-            -inv_r_sin * dgrav_dphi
+        cell_acc[idx] = rrgsim::mesh::sph::coord_spherical_to_rect(
+            make_real3(
+                -dgrav_dr,
+                -inv_r * dgrav_dtheta,
+                -inv_r_sin * dgrav_dphi
+            )
         );
     }
 } // namespace

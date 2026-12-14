@@ -19,22 +19,18 @@ namespace rrgsim::mesh {
         virtual int3 cell_index_to_ijk(size_t index) const = 0;
 
         // центр ячейки в исходной системе координат
-        virtual real3 cell_center(int i, int j, int k) const = 0;
-
-        real3 cell_center(size_t idx) const {
-            int3 ijk = cell_index_to_ijk(idx);
-            return cell_center(ijk.x, ijk.y, ijk.z);
+        virtual real3 cell_center(size_t idx) const = 0;
+        real3 cell_center(int i, int j, int k) const {
+            return cell_center(cell_index(i, j, k));
         }
 
         // моделируемый объём
         virtual real calc_volume() const = 0;
 
         // объём ячейки
-        virtual real calc_cell_volume(int i, int j, int k) const = 0;
-
-        real calc_cell_volume(size_t idx) const {
-            int3 ijk = cell_index_to_ijk(idx);
-            return calc_cell_volume(ijk.x, ijk.y, ijk.z);
+        virtual real calc_cell_volume(size_t idx) const = 0;
+        real calc_cell_volume(int i, int j, int k) const {
+            return calc_cell_volume(cell_index(i, j, k));
         }
 
         // минимальный шаг по координате
@@ -42,6 +38,9 @@ namespace rrgsim::mesh {
 
         // характерный размер ячейки
         virtual real characteristic_cell_size() const = 0;
+
+        // перевод позиции из системы конкретного MeshHelper в прямоугольную систему
+        virtual real3 pos_to_rect(const real3& p) const = 0;
     };
 
     struct RectMeshHelper : public MeshHelper {
@@ -60,7 +59,8 @@ namespace rrgsim::mesh {
             return rect::rect_index_to_ijk(index, rect_info);
         }
 
-        real3 cell_center(int i, int j, int k) const override {
+        real3 cell_center(size_t index) const override {
+            auto [i, j, k] = cell_index_to_ijk(index);
             return make_real3(
                 rrgsim::mesh::rect::cell_center_x(i, rect_info),
                 rrgsim::mesh::rect::cell_center_x(j, rect_info),
@@ -72,7 +72,7 @@ namespace rrgsim::mesh {
             return rrgsim::common::cube(rect_info.domain_l);
         }
 
-        real calc_cell_volume(int, int, int) const override {
+        real calc_cell_volume(size_t) const override {
             return rrgsim::common::cube(rect_info.dx);
         }
 
@@ -82,6 +82,10 @@ namespace rrgsim::mesh {
 
         real characteristic_cell_size() const override {
             return rect_info.dx;
+        }
+
+        real3 pos_to_rect(const real3& p) const override {
+            return p;
         }
 
         RectGridInfo rect_info;
@@ -108,7 +112,8 @@ namespace rrgsim::mesh {
             return sph::sph_index_to_ijk(index, sph_info);
         }
 
-        real3 cell_center(int i, int j, int k) const override {
+        real3 cell_center(size_t index) const override {
+            auto [i, j, k] = cell_index_to_ijk(index);
             return make_real3(
                 rrgsim::mesh::sph::cell_center_r(i, sph_info),
                 rrgsim::mesh::sph::cell_center_theta(j, sph_info),
@@ -121,7 +126,8 @@ namespace rrgsim::mesh {
             return 4. / 3. * PI * R3;
         }
 
-        real calc_cell_volume(int i, int, int) const override {
+        real calc_cell_volume(size_t index) const override {
+            int i = index % sph_info.nr;
             return rrgsim::mesh::sph::sph_cell_volume(i, sph_info);
         }
 
@@ -132,6 +138,10 @@ namespace rrgsim::mesh {
         real characteristic_cell_size() const override {
             const real dr_avg = static_cast<real>(sph_info.radius_max / sph_info.nr);
             return dr_avg;
+        }
+
+        real3 pos_to_rect(const real3& p) const override {
+            return rrgsim::mesh::sph::coord_spherical_to_rect(p);
         }
 
     private:

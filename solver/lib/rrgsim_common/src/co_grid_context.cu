@@ -45,6 +45,10 @@ initialize_grid_context_(
 
     size_t N = get_grid_size(grid_info);
 
+    if (N >= INT32_MAX) {
+        throw std::runtime_error{ "Grid size is too big." };
+    }
+
     context_->rho_ = CuDarray<real>(N);
     context_->grav_prev_ = CuDarray<real>(N);
     context_->grav_curr_ = CuDarray<real>(N);

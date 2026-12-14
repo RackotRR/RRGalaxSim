@@ -61,6 +61,11 @@ TEST("RectMeshSolver: single particle mass conservation at cell center, face, ed
     );
 }
 
+TEST("RectMeshSolver: volume conservation") {
+    const RectGridInfo gi = make_test_rect_grid_info(32, static_cast<real>(10.0), static_cast<real>(3.0));
+    rrgsim::mesh::test::check_volume_conservation(gi);
+}
+
 TEST("RectMeshSolver: cloud mass and center-of-mass conservation (0th and 1st moments)") {
     const RectGridInfo gi = make_test_rect_grid_info(32, static_cast<real>(10.0), static_cast<real>(3.0));
     rrgsim::mesh::test::check_cloud_mass_and_center_of_mass_conservation(gi);

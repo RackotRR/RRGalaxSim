@@ -10,7 +10,9 @@ namespace rrgsim::mesh::sph {
         real phi
     )
     {
-        return phi - TWO_PI * std::floor(phi / TWO_PI);
+        return phi < 0
+            ? phi + TWO_PI
+            : phi;
     }
 
     // Декартовы координаты в сферические
@@ -34,6 +36,24 @@ namespace rrgsim::mesh::sph {
             r,
             theta,
             phi
+        );
+    }
+
+    // Декартовы координаты в сферические
+    inline __host__ __device__
+    real3 coord_spherical_to_rect(
+        const real3& p
+    )
+    {
+        const auto& [r, theta, phi] = p;
+        real sin_theta, cos_theta;
+        real sin_phi, cos_phi;
+        sincos(theta, &sin_theta, &cos_theta);
+        sincos(phi, &sin_phi, &cos_phi);
+        return make_real3(
+            r * sin_theta * cos_phi,
+            r * sin_theta * sin_phi,
+            r * cos_theta
         );
     }
 
@@ -77,7 +97,7 @@ namespace rrgsim::mesh::sph {
     )
     {
         // x = i / Nr,  r = R * x^p
-        const real x = i * static_cast<real>(grid_info.nr);
+        const real x = i / static_cast<real>(grid_info.nr);
         return grid_info.radius_max * pow(x, grid_info.proj_r_degree);
     }
     // координата центра ячейки по r (центр по x, по r не является центром из-за сгущения)

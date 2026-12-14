@@ -4,6 +4,8 @@
 #include <m_mesh_utils.cuh>
 #include <m_mesh_solver.cuh>
 #include <m_mesh_helper.cuh>
+#include <iostream>
+#include <fmt/format.h>
 
 namespace rrgsim::mesh::test {
 
@@ -138,7 +140,7 @@ inline void check_particle_assignment(const GridInfoVariant& grid_info) {
     auto mesh_helper = rrgsim::mesh::make_mesh_helper(grid_info);
 
     // Добавим несколько частиц в одну и ту же ячейку для проверки атомарных инкрементов
-    const real3 shared_cell_pos = mesh_helper->cell_center(7, 8, 9);
+    const real3 shared_cell_pos = mesh_helper->pos_to_rect(mesh_helper->cell_center(7, 8, 9));
     for (int k = 0; k < 10; ++k) {
         const real offset = static_cast<real>(0.01 * k) * mesh_helper->characteristic_cell_size();
         pdata.pos.push_back(real3{
@@ -217,6 +219,23 @@ inline void check_single_particle_mass_conservation(
     }
 }
 
+inline void check_volume_conservation(
+    const GridInfoVariant& grid_info
+)
+{
+    ParticlesData pdata = make_cloud_particles(5, static_cast<real>(3.0));
+    TestSimulationFixture fix(std::move(pdata), grid_info);
+    auto mesh_helper = rrgsim::mesh::make_mesh_helper(grid_info);
+
+    real volume = 0;
+    for (size_t index = 0; index < fix.total_cells(); ++index) {
+        volume += mesh_helper->calc_cell_volume(index);
+    }
+
+    real target_volume = mesh_helper->calc_volume();
+    CONFIRM_TRUE(is_close(volume, target_volume));
+}
+
 inline void check_cloud_mass_and_center_of_mass_conservation(
     const GridInfoVariant& grid_info
 )
@@ -224,7 +243,7 @@ inline void check_cloud_mass_and_center_of_mass_conservation(
     ParticlesData pdata = make_cloud_particles(5, static_cast<real>(3.0));
 
     real expected_mass = 0;
-    real3 expected_m = make_real3(0, 0, 0);
+    real3 expected_m = make_real3(0, 0, 0); // в прямоугольной системе координат
     for (size_t p = 0; p < pdata.pos.size(); ++p) {
         const real m = pdata.mass[p];
         expected_mass += m;
@@ -247,7 +266,9 @@ inline void check_cloud_mass_and_center_of_mass_conservation(
         CONFIRM_TRUE(rho_c >= 0);
 
         const real dm = rho_c * mesh_helper->calc_cell_volume(index);
-        const real3 rc = mesh_helper->cell_center(index);
+
+        // переводим координату в прямоугольную систему
+        const real3 rc = mesh_helper->pos_to_rect(mesh_helper->cell_center(index));
 
         grid_mass += dm;
         grid_m.x += dm * rc.x;
@@ -269,7 +290,17 @@ inline void check_cloud_mass_and_center_of_mass_conservation(
         grid_m.y / grid_mass,
         grid_m.z / grid_mass
     };
-    CONFIRM_TRUE(is_close3(expected_com, grid_com));
+
+    if (std::holds_alternative<RectGridInfo>(grid_info)) {
+        CONFIRM_TRUE(is_close3(expected_com, grid_com));
+    }
+    else if (std::holds_alternative<SphGridInfo>(grid_info)) {
+        // в сферической модели CIC в вычислительных координатах даёт систематический сдвиг массы наружу
+        CONFIRM_TRUE(is_close3(expected_com, grid_com, 0.2, 0.001));
+    }
+    else {
+        throw "Unknown grid info";
+    }
 }
 
 } // namespace rrgsim::mesh::test

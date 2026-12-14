@@ -4,13 +4,16 @@
 namespace {
 
 using rrgsim::common::SphGridInfo;
+using rrgsim::mesh::sph::cell_center_r;
+using rrgsim::mesh::sph::cell_center_theta;
+using rrgsim::mesh::sph::cell_center_phi;
 
 
 // Конструирование корректно заполненного описания равномерной 3D-сетки
 SphGridInfo make_test_sph_grid_info(
-    int nr = 32, 
-    int nt = 42, 
-    int np = 52, 
+    int nr = 32,
+    int nt = 42,
+    int np = 52,
     real radius_max = static_cast<real>(5.0)
 ) {
     SphGridInfo gi{};
@@ -34,3 +37,60 @@ TEST("SphMeshSolver: particle assignment conserves total particle count and cell
     rrgsim::mesh::test::check_particle_assignment(gi);
 }
 
+
+// ============================================================================
+// 2. Тесты консервативности массы и моментов (deposit_mass)
+// ============================================================================
+
+TEST("SphMeshSolver: single particle mass conservation at cell center, face, edge, vertex, and general point") {
+    const SphGridInfo gi = make_test_sph_grid_info();
+    auto mesh_helper = rrgsim::mesh::make_mesh_helper(gi);
+
+    const real3 center = mesh_helper->cell_center(16, 16, 16);
+    const auto& [r, theta, phi] = center;
+
+    const std::vector<real3> test_positions = {
+        // центр ячейки
+        center,
+        // грань ячейки
+        real3{
+            rrgsim::mesh::sph::cell_i_to_r(16, gi),
+            center.y,
+            center.z
+        },
+        // ребро
+        real3{
+            rrgsim::mesh::sph::cell_i_to_r(16, gi),
+            rrgsim::mesh::sph::cell_j_to_theta(16, gi),
+            center.z
+        },
+        // центр системы
+        real3{
+            static_cast<real>(0.0),
+            static_cast<real>(0.0),
+            static_cast<real>(0.0)
+        },
+        // полюс
+        real3{
+            center.x,
+            static_cast<real>(0.0),
+            center.z
+        },
+        // произвольная точка
+        real3{
+            static_cast<real>(0.23) * gi.radius_max,
+            static_cast<real>(0.41),
+            static_cast<real>(0.17)
+        }
+    };
+
+    rrgsim::mesh::test::check_single_particle_mass_conservation(
+        test_positions,
+        gi
+    );
+}
+
+TEST("SphMeshSolver: cloud mass and center-of-mass conservation (0th and 1st moments)") {
+    const SphGridInfo gi = make_test_sph_grid_info();
+    rrgsim::mesh::test::check_cloud_mass_and_center_of_mass_conservation(gi);
+}

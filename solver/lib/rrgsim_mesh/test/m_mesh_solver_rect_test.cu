@@ -5,7 +5,6 @@ namespace {
 
 using rrgsim::common::RectGridInfo;
 
-
 // Конструирование корректно заполненного описания равномерной 3D-сетки
 RectGridInfo make_test_rect_grid_info(int nx = 32, real sim_l = static_cast<real>(10.0), real bc_l = static_cast<real>(3.0)) {
     RectGridInfo gi{};
@@ -31,3 +30,38 @@ TEST("RectMeshSolver: particle assignment conserves total particle count and cel
     rrgsim::mesh::test::check_particle_assignment(gi);
 }
 
+
+// ============================================================================
+// 2. Тесты консервативности массы и моментов (deposit_mass)
+// ============================================================================
+
+TEST("RectMeshSolver: single particle mass conservation at cell center, face, edge, vertex, and general point") {
+    const RectGridInfo gi = make_test_rect_grid_info(32, static_cast<real>(10.0), static_cast<real>(3.0));
+    auto mesh_helper = rrgsim::mesh::make_mesh_helper(gi);
+
+    const real3 center = mesh_helper->cell_center(16, 16, 16);
+    const std::vector<real3> test_positions = {
+        // центр ячейки
+        center,
+        // грань ячейки
+        real3{center.x + static_cast<real>(0.5) * gi.dx, center.y, center.z},
+        // ребро
+        real3{center.x + static_cast<real>(0.5) * gi.dx, center.y + static_cast<real>(0.5) * gi.dx, center.z},
+        // общая вершина 8 ячеек
+        real3{static_cast<real>(0.0), static_cast<real>(0.0), static_cast<real>(0.0)},
+        // произвольная точка
+        real3{center.x + static_cast<real>(0.23) * gi.dx,
+              center.y - static_cast<real>(0.41) * gi.dx,
+              center.z + static_cast<real>(0.17) * gi.dx}
+    };
+
+    rrgsim::mesh::test::check_single_particle_mass_conservation(
+        test_positions,
+        gi
+    );
+}
+
+TEST("RectMeshSolver: cloud mass and center-of-mass conservation (0th and 1st moments)") {
+    const RectGridInfo gi = make_test_rect_grid_info(32, static_cast<real>(10.0), static_cast<real>(3.0));
+    rrgsim::mesh::test::check_cloud_mass_and_center_of_mass_conservation(gi);
+}

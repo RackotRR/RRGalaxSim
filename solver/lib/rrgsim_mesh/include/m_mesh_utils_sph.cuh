@@ -68,21 +68,42 @@ namespace rrgsim::mesh::sph {
         return coord_spherical_to_uniform(sph, rrgsim::common::sph_grid_info_);
     }
 
+    // координата ребра ячейки по r (ближе к центру)
+    template<typename GridInfoType>
+    inline __host__ __device__
+    real cell_i_to_r(
+        real i,
+        const GridInfoType& grid_info
+    )
+    {
+        // x = i / Nr,  r = R * x^p
+        const real x = i * static_cast<real>(grid_info.nr);
+        return grid_info.radius_max * pow(x, grid_info.proj_r_degree);
+    }
+    // координата центра ячейки по r (центр по x, по r не является центром из-за сгущения)
     template<typename GridInfoType>
     __host__ __device__
     real cell_center_r(
         int i,
         const GridInfoType& grid_info
     ) {
-        // x = (i + 1/2) / Nr,  r = R * x^p
-        const real x = (i + 0.5) / static_cast<real>(grid_info.nr);
-        return grid_info.radius_max * pow(x, grid_info.proj_r_degree);
+        return cell_i_to_r(i + 0.5, grid_info);
     }
     inline __device__
     real cell_center_r_(int i) {
         return cell_center_r(i, rrgsim::common::sph_grid_info_);
     }
 
+    // координата ребра ячейки по theta (ближе к северу)
+    inline __host__ __device__
+    real cell_j_to_theta(
+        real j,
+        const rrgsim::common::SphGridInfo& sph_grid_info
+    )
+    {
+        const real x = j / static_cast<real>(sph_grid_info.nt);
+        return 0.5 * PI + asin(2 * x - 1);
+    }
     inline __host__ __device__
     real cell_center_theta(
         int j,
@@ -90,24 +111,32 @@ namespace rrgsim::mesh::sph {
     ) {
         // x = (j + 1/2) / Nt
         // theta = pi/2 + arcsin(2*x - 1)
-        const real x = (j + 0.5) / static_cast<real>(sph_grid_info.nt);
-        return 0.5 * PI + asin(2 * x - 1);
+        return cell_j_to_theta(j + 0.5, sph_grid_info);
     }
-
     inline __device__
     real cell_center_theta_(int j) {
         return cell_center_theta(j, rrgsim::common::sph_grid_info_);
     }
 
 
+    // координата ребра ячейки по phi
+    template<typename GridInfoType>
+    inline __host__ __device__
+    real cell_k_to_phi(
+        real k,
+        const GridInfoType& grid_info
+    )
+    {
+        const real x = k / static_cast<real>(grid_info.np);
+        return TWO_PI * x;
+    }
     template<typename GridInfoType>
     __host__ __device__
     real cell_center_phi(
         int k,
         const GridInfoType& grid_info
     ) {
-        const int NP = grid_info.np;
-        return (real(k) + 0.5) * (TWO_PI / real(NP));
+        return cell_k_to_phi(k + 0.5, grid_info);
     }
     inline __device__
     real cell_center_phi_(int k) {
@@ -123,6 +152,14 @@ namespace rrgsim::mesh::sph {
     inline __device__
     size_t sph_index_(int i, int j, int k) {
         return sph_index(i, j, k, rrgsim::common::sph_grid_info_);
+    }
+
+    inline __host__ __device__
+    int3 sph_index_to_ijk(size_t index, const rrgsim::common::SphGridInfo& sph_grid_info) {
+        int i = static_cast<int>(index % sph_grid_info.nr);
+        int j = static_cast<int>((index / sph_grid_info.nr) % sph_grid_info.nt);
+        int k = static_cast<int>(index / (sph_grid_info.nr * sph_grid_info.nt));
+        return make_int3(i, j, k);
     }
 
     inline __host__ __device__

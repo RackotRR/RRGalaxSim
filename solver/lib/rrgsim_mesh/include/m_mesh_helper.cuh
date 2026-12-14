@@ -15,14 +15,27 @@ namespace rrgsim::mesh {
         // глобальный индекс ячейки
         virtual size_t cell_index(int i, int j, int k) const = 0;
 
+        // локальные индексы по ijk из глобального
+        virtual int3 cell_index_to_ijk(size_t index) const = 0;
+
         // центр ячейки в исходной системе координат
         virtual real3 cell_center(int i, int j, int k) const = 0;
+
+        real3 cell_center(size_t idx) const {
+            int3 ijk = cell_index_to_ijk(idx);
+            return cell_center(ijk.x, ijk.y, ijk.z);
+        }
 
         // моделируемый объём
         virtual real calc_volume() const = 0;
 
         // объём ячейки
         virtual real calc_cell_volume(int i, int j, int k) const = 0;
+
+        real calc_cell_volume(size_t idx) const {
+            int3 ijk = cell_index_to_ijk(idx);
+            return calc_cell_volume(ijk.x, ijk.y, ijk.z);
+        }
 
         // минимальный шаг по координате
         virtual real calc_min_dr() const = 0;
@@ -41,6 +54,10 @@ namespace rrgsim::mesh {
             return (size_t)i
                 + (size_t)rect_info.nx * (size_t)j
                 + (size_t)(rect_info.nx * rect_info.nx) * (size_t)k;
+        }
+
+        int3 cell_index_to_ijk(size_t index) const override {
+            return rect::rect_index_to_ijk(index, rect_info);
         }
 
         real3 cell_center(int i, int j, int k) const override {
@@ -85,6 +102,10 @@ namespace rrgsim::mesh {
             return (size_t)i
                 + (size_t)sph_info.nr * (size_t)j
                 + (size_t)(sph_info.nr * sph_info.nt) * (size_t)k;
+        }
+
+        int3 cell_index_to_ijk(size_t index) const override {
+            return sph::sph_index_to_ijk(index, sph_info);
         }
 
         real3 cell_center(int i, int j, int k) const override {

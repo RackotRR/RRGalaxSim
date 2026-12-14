@@ -7,6 +7,8 @@
 
 namespace rrgsim::mesh::test {
 
+using rrgsim::common::ParticlesData;
+
 
 // Адаптивные допуски под float / double
 constexpr real default_rtol() {
@@ -55,7 +57,7 @@ struct TestSimulationFixture {
     rrgsim::mesh::sMeshHelper mesh_helper = nullptr;
 
     TestSimulationFixture(
-        rrgsim::common::ParticlesData pdata,
+        ParticlesData pdata,
         const rrgsim::common::GridInfoVariant& gi
     ) : grid_info{ gi }
     {
@@ -186,6 +188,88 @@ inline void check_particle_assignment(const GridInfoVariant& grid_info) {
 // 2. Тесты консервативности массы и моментов (deposit_mass)
 // ============================================================================
 
+inline void check_single_particle_mass_conservation(
+    const std::vector<real3> test_positions,
+    const GridInfoVariant& grid_info
+) {
+    const real particle_mass = static_cast<real>(3.75);
+    auto mesh_helper = rrgsim::mesh::make_mesh_helper(grid_info);
 
+    for (const auto& pos : test_positions) {
+        ParticlesData pdata;
+        pdata.pos = { pos };
+        pdata.mass = { particle_mass };
+
+        TestSimulationFixture fix(std::move(pdata), grid_info);
+        confirm_cuda_ok();
+
+        fix.grid->fill_device_data(fix.grid_);
+
+        real grid_mass = 0;
+        for (size_t index = 0; index < fix.total_cells(); ++index) {
+            real rho = fix.grid->rho[index];
+            real volume = mesh_helper->calc_cell_volume(index);
+            CONFIRM_TRUE(rho >= 0); // положительность плотности
+            grid_mass += rho * volume;
+        }
+
+        CONFIRM_TRUE(is_close(particle_mass, static_cast<real>(grid_mass)));
+    }
+}
+
+inline void check_cloud_mass_and_center_of_mass_conservation(
+    const GridInfoVariant& grid_info
+)
+{
+    ParticlesData pdata = make_cloud_particles(5, static_cast<real>(3.0));
+
+    real expected_mass = 0;
+    real3 expected_m = make_real3(0, 0, 0);
+    for (size_t p = 0; p < pdata.pos.size(); ++p) {
+        const real m = pdata.mass[p];
+        expected_mass += m;
+        expected_m.x += m * pdata.pos[p].x;
+        expected_m.y += m * pdata.pos[p].y;
+        expected_m.z += m * pdata.pos[p].z;
+    }
+
+    auto mesh_helper = rrgsim::mesh::make_mesh_helper(grid_info);
+    TestSimulationFixture fix(std::move(pdata), grid_info);
+    confirm_cuda_ok();
+
+    fix.grid->fill_device_data(fix.grid_);
+
+    real grid_mass = 0;
+    real3 grid_m = make_real3(0, 0, 0);
+
+    for (size_t index = 0; index < fix.total_cells(); ++index) {
+        const real rho_c = fix.grid->rho[index];
+        CONFIRM_TRUE(rho_c >= 0);
+
+        const real dm = rho_c * mesh_helper->calc_cell_volume(index);
+        const real3 rc = mesh_helper->cell_center(index);
+
+        grid_mass += dm;
+        grid_m.x += dm * rc.x;
+        grid_m.y += dm * rc.y;
+        grid_m.z += dm * rc.z;
+    }
+
+    // Сохранение полной массы (0-й момент)
+    CONFIRM_TRUE(is_close(expected_mass, grid_mass));
+
+    // Сохранение центра масс (1-й момент)
+    const real3 expected_com{
+        expected_m.x / expected_mass,
+        expected_m.y / expected_mass,
+        expected_m.z / expected_mass
+    };
+    const real3 grid_com{
+        grid_m.x / grid_mass,
+        grid_m.y / grid_mass,
+        grid_m.z / grid_mass
+    };
+    CONFIRM_TRUE(is_close3(expected_com, grid_com));
+}
 
 } // namespace rrgsim::mesh::test

@@ -16,6 +16,14 @@ namespace rrgsim::mesh::rect {
     }
 
     inline __host__ __device__
+    int3 rect_index_to_ijk(size_t index, const rrgsim::common::RectGridInfo& rect_grid_info) {
+        int i = static_cast<int>(index % rect_grid_info.nx);
+        int j = static_cast<int>((index / rect_grid_info.nx) % rect_grid_info.nx);
+        int k = static_cast<int>(index / (rect_grid_info.nx * rect_grid_info.nx));
+        return make_int3(i, j, k);
+    }
+
+    inline __host__ __device__
     real cell_center_x(
         int i,
         const rrgsim::common::RectGridInfo& rect_grid_info

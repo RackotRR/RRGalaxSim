@@ -227,7 +227,7 @@ namespace {
         )
         {
             const int ri = (int)(c % (size_t)sph_grid_info_.nr);
-            cell_rho[c] /= sph_cell_volume(ri);
+            cell_rho[c] /= sph_cell_volume_(ri);
         }
     }
 

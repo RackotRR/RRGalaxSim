@@ -397,7 +397,7 @@ namespace detail {
 
         SphAccelerationData acc = calc_acceleration_field(make_int3(i, j, k), cell_phi);
 
-        real ax = acc.a_r * acc.sin_theta * acc.sin_phi +
+        real ax = acc.a_r * acc.sin_theta * acc.cos_phi +
                 acc.a_theta * acc.cos_theta * acc.cos_phi -
                 acc.a_phi * acc.sin_phi;
         real ay = acc.a_r * acc.sin_theta * acc.sin_phi +

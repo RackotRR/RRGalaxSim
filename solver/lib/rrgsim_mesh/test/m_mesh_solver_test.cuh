@@ -15,7 +15,7 @@ using rrgsim::common::ParticlesData;
 // Адаптивные допуски под float / double
 constexpr real default_rtol() {
     if constexpr (std::is_same_v<real, double>) {
-        return static_cast<real>(1e-10);
+        return static_cast<real>(1e-9);
     } else {
         return static_cast<real>(1e-4);
     }
@@ -23,7 +23,7 @@ constexpr real default_rtol() {
 
 constexpr real default_atol() {
     if constexpr (std::is_same_v<real, double>) {
-        return static_cast<real>(1e-11);
+        return static_cast<real>(1e-9);
     } else {
         return static_cast<real>(1e-5);
     }

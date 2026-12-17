@@ -264,7 +264,7 @@ namespace {
                     const real dist2 = dx * dx + dy * dy + dz * dz;
                     const size_t idx = sph_index_(i, j, k);
 
-                    potential[idx] = (dist2 > static_cast<real>(0))
+                    potential[idx] = (dist2 > 1.E-15)
                         ? (-total_mass / sqrt(dist2))
                         : static_cast<real>(0);
                 }

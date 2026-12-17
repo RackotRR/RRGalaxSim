@@ -80,3 +80,13 @@ TEST("RectMeshSolver: Adjoint consistency (energy conservation) between deposit_
     const RectGridInfo gi = make_test_rect_grid_info();
     rrgsim::mesh::test::check_potential_energy_conservation(gi);
 }
+
+TEST("RectMeshSolver: grav by center of mass") {
+    const RectGridInfo gi = make_test_rect_grid_info();
+    rrgsim::mesh::test::check_grav_by_center_of_mass(gi);
+}
+
+TEST("RectMeshSolver: Zero net force (momentum conservation) for symmetric particle distribution") {
+    const RectGridInfo gi = make_test_rect_grid_info();
+    rrgsim::mesh::test::check_momentum_conservation_for_symmetric_particles(gi);
+}

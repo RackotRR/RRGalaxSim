@@ -267,7 +267,7 @@ void check_potential_energy_conservation(
         );
 
         // Гладкая квадратично-линейная функция координат
-        host_grav[index] = static_cast<real>(0.1) * rrgsim::common::norm(c)
+        host_grav[index] = static_cast<real>(0.1) * rrgsim::common::dot(c, c)
                         + static_cast<real>(0.5) * c.z
                         - static_cast<real>(3.0);
     }
@@ -294,6 +294,113 @@ void check_potential_energy_conservation(
 
     // Если P2G и G2P используют идентичные веса W_{pc}, скалярное произведение совпадает до машинной точности!
     CONFIRM_TRUE(is_close(energy_grid, energy_particles));
+}
+
+void check_grav_by_center_of_mass(
+    const GridInfoVariant& gi
+)
+{
+    ParticlesData pdata = make_cloud_particles(5, static_cast<real>(3.0));
+    real total_mass = 0;
+    real3 center_of_mass = make_real3(0, 0, 0);
+    for (size_t i = 0; i < pdata.info.ntotal; ++i) {
+        real m = pdata.mass[i];
+        const real3& p = pdata.pos[i];
+        center_of_mass.x += m * p.x;
+        center_of_mass.y += m * p.y;
+        center_of_mass.z += m * p.z;
+        total_mass += m;
+    }
+
+    TestSimulationFixture fix(pdata, gi);
+    fix.mesh_solver->calc_grav_by_center_of_mass(fix.grid_, center_of_mass, total_mass);
+    fix.grid->fill_device_data(fix.grid_);
+
+    for (size_t index = 0; index < fix.total_cells(); ++index) {
+        auto cell_center = fix.mesh_helper->pos_to_rect(
+            fix.mesh_helper->cell_center(index)
+        );
+
+        real r = rrgsim::common::distance(cell_center, center_of_mass);
+        real grav = -total_mass / std::abs(r);
+        real grid_grav = fix.grid->grav[index];
+        CONFIRM_TRUE(is_close(grav, grid_grav));
+    }
+}
+
+void check_momentum_conservation_for_symmetric_particles(
+    const GridInfoVariant& gi
+)
+{
+    // Создаём центрально-симметричные пары частиц (+r и -r с одинаковой массой)
+    ParticlesData base = make_cloud_particles(100, static_cast<real>(3.0));
+    ParticlesData sym_pdata;
+    sym_pdata.pos.reserve(base.pos.size() * 2);
+    sym_pdata.mass.reserve(base.mass.size() * 2);
+
+    for (size_t idx = 0; idx < base.pos.size(); ++idx) {
+        const real3 p = base.pos[idx];
+        const real  m = base.mass[idx];
+
+        sym_pdata.pos.push_back(p);
+        sym_pdata.mass.push_back(m);
+
+        sym_pdata.pos.push_back(make_real3(-p.x, -p.y, -p.z));
+        sym_pdata.mass.push_back(m);
+    }
+
+    TestSimulationFixture fix(sym_pdata, gi);
+
+    // Задаём граничные условия по центру масс (0,0,0) и решаем поле ускорений
+    real total_mass = 0;
+    for (real m : sym_pdata.mass) total_mass += m;
+
+    fix.mesh_solver->calc_grav_by_center_of_mass(fix.grid_, make_real3(0, 0, 0), total_mass);
+    fix.mesh_solver->calc_acceleration_field(fix.grid_);
+    fix.mesh_solver->project_grid_acceleration_on_particles(fix.grid_, fix.particles_);
+    confirm_cuda_ok();
+
+    auto check_acc = [](
+        const std::vector<real3>& acc,
+        const std::vector<real>& mass
+    ) {
+        assert(acc.size() == mass.size());
+
+        real3 f = make_real3(0, 0, 0);
+        real force_norm = 0.0;
+
+        for (size_t p = 0; p < mass.size(); ++p) {
+            const real m  = mass[p];
+            const real3 a = acc[p];
+
+            f.x += m * a.x;
+            f.y += m * a.y;
+            f.z += m * a.z;
+            force_norm += m * rrgsim::common::norm(a);
+        }
+
+        // Проверяем, что поле нетривиально (силы реально посчитаны), а сумма сил равна нулю
+        CONFIRM_TRUE(force_norm > 0.0);
+        CONFIRM_TRUE(std::abs(f.x) <= default_atol() * force_norm);
+        CONFIRM_TRUE(std::abs(f.y) <= default_atol() * force_norm);
+        CONFIRM_TRUE(std::abs(f.z) <= default_atol() * force_norm);
+    };
+
+    std::vector<real> grid_mass = fix.grid_->rho_.to_vector();
+    for (size_t index = 0; index < fix.total_cells(); ++index) {
+        grid_mass[index] *= fix.mesh_helper->calc_cell_volume(index);
+    }
+    // проверяем импульс на сетке
+    check_acc(
+        fix.grid_->acc_.to_vector(),
+        grid_mass
+    );
+
+    // проверяем импульс на частицах
+    check_acc(
+        fix.particles_->acc_.to_vector(),
+        sym_pdata.mass
+    );
 }
 
 } // namespace rrgsim::mesh::test

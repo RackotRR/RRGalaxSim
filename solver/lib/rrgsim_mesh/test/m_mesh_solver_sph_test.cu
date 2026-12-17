@@ -100,3 +100,13 @@ TEST("SphMeshSolver: Adjoint consistency (energy conservation) between deposit_m
     const SphGridInfo gi = make_test_sph_grid_info();
     rrgsim::mesh::test::check_potential_energy_conservation(gi);
 }
+
+TEST("SphMeshSolver: grav by center of mass") {
+    const SphGridInfo gi = make_test_sph_grid_info();
+    rrgsim::mesh::test::check_grav_by_center_of_mass(gi);
+}
+
+TEST("SphMeshSolver: Zero net force (momentum conservation) for symmetric particle distribution") {
+    const SphGridInfo gi = make_test_sph_grid_info();
+    rrgsim::mesh::test::check_momentum_conservation_for_symmetric_particles(gi);
+}

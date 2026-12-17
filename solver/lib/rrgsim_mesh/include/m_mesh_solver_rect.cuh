@@ -62,4 +62,64 @@ namespace rrgsim::mesh::rect {
 
     };
 
+    namespace detail {
+        using rrgsim::common::detail::ParticleCellInfo;
+        using rrgsim::common::detail::CellInfo;
+
+        __global__ void assign_particles_to_cells_rect_(
+            const real3* __restrict__ particles_pos,
+            ParticleCellInfo* __restrict__ particles_cell_info,
+            CellInfo* __restrict__ cellInfo
+        );
+
+        /// @brief Вычисляет веса и индексы 8 узлов сетки для CIC-интерполяции в точке pos
+        __device__ DataCIC3
+        deposit_CIC_rect_(
+            const real3& pos
+        );
+
+        __global__ void deposit_real_CIC_rect_(
+            const real3* __restrict__ particle_pos,
+            const real*  __restrict__ particle_real,
+            real*        __restrict__ cell_real
+        );
+
+        __global__ void deposit_real3_CIC_rect_(
+            const real3* __restrict__ particle_pos,
+            const real3* __restrict__ particle_real3,
+            real3*       __restrict__ cell_real3
+        );
+
+        __global__ void project_real_CIC_rect_(
+            const real3* __restrict__ particle_pos,
+            const real*  __restrict__ cell_real,
+            real*        __restrict__ particle_real
+        );
+
+        __global__ void project_real3_CIC_rect_(
+            const real3* __restrict__ particle_pos,
+            const real3* __restrict__ cell_real3,
+            real3*       __restrict__ particle_real3
+        );
+
+        __global__ void mass_to_density_rect_(
+            real* cell_rho
+        );
+
+        /// Использует 3D сетку потоков
+        __global__ void calc_acceleration_field_(
+            real3* __restrict__ cell_acc,
+            const real* __restrict__ cell_phi
+        );
+
+        /// @brief Ядро для расчета гравитационного потенциала
+        /// Использует 3D сетку потоков
+        __global__ void calc_grav_by_center_of_mass_(
+            real* __restrict__ potential,
+            real3 center_of_mass,
+            real total_mass
+        );
+
+    } // namespace detail
+
 } // namespace rrgsim::mesh::rect

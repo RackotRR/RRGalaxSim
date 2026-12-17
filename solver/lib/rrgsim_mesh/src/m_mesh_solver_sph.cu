@@ -8,12 +8,10 @@ namespace rrgsim::mesh::sph {
 using rrgsim::common::particles_info_;
 using rrgsim::common::sph_grid_info_;
 using rrgsim::common::BLOCK_SIZE;
-using rrgsim::common::detail::ParticleCellInfo;
-using rrgsim::common::detail::CellInfo;
 using rrgsim::common::OverInfo;
 using RR::CUDA::CuDarray;
 
-namespace {
+namespace detail {
 
     __global__ void assign_particles_to_cells_spherical_(
         const real3* __restrict__ particles_pos,
@@ -65,8 +63,10 @@ namespace {
         particles_cell_info[i_part].id_in_cell = pos;
     }
 
-    __device__ __forceinline__ DataCIC3
-    deposit_CIC_spherical_(const real3& pos) {
+    __device__ DataCIC3
+    deposit_CIC_spherical_(
+        const real3& pos
+    ) {
         using rrgsim::common::clamp;
 
         // ----- Декартовы -> Сферические -----
@@ -219,7 +219,9 @@ namespace {
         particle_real3[p] = value;
     }
 
-    __global__ void mass_to_density_spherical_(real* cell_rho) {
+    __global__ void mass_to_density_spherical_(
+        real* cell_rho
+    ) {
         const size_t n = (size_t)sph_grid_info_.nr * sph_grid_info_.nt * sph_grid_info_.np;
         for (size_t c = (size_t)blockIdx.x * blockDim.x + threadIdx.x;
             c < n;
@@ -231,7 +233,7 @@ namespace {
         }
     }
 
-    __global__ void calc_grav_by_center_of_mass_sph_(
+    __global__ void calc_grav_by_center_of_mass_spherical_(
         real* __restrict__ potential,
         real3 center_of_mass,
         real total_mass
@@ -272,26 +274,25 @@ namespace {
         }
     }
 
-    __global__ void calc_acceleration_field_sph_(
-        real3* __restrict__ cell_acc,
-        const real* __restrict__ cell_phi
+    __device__ SphAccelerationData calc_acceleration_field(
+        int3 ijk,
+        const real* cell_phi
     )
     {
-        const int i = threadIdx.x + blockIdx.x * blockDim.x;
-        const int j = threadIdx.y + blockIdx.y * blockDim.y;
-        const int k = threadIdx.z + blockIdx.z * blockDim.z;
-
         const int NR = sph_grid_info_.nr;
         const int NT = sph_grid_info_.nt;
         const int NP = sph_grid_info_.np;
 
-        if (i >= NR || j >= NT || k >= NP) return;
-
+        const auto [i, j, k] = ijk;
         const size_t idx = sph_index_(i, j, k);
 
         const real r_i    = cell_center_r_(i);
         const real th_i   = cell_center_theta_(j);
-        const real sin_th = sin(th_i);
+        const real phi_i   = cell_center_phi_(k);
+        real sin_th, cos_th;
+        real sin_phi, cos_phi;
+        sincos(th_i, &sin_th, &cos_th);
+        sincos(phi_i, &sin_phi, &cos_phi);
 
         // ------------------------------------------------------------
         // dgrav/dr
@@ -356,8 +357,9 @@ namespace {
             const real fm = cell_phi[sph_index_(i, j, km)];
 
             real diff = fp - fm;
+            diff -= TWO_PI * std::round(diff / TWO_PI);
 
-            const real dphi = 2 * PI / NP;
+            const real dphi = TWO_PI / NP;
             dgrav_dphi = diff / (2 * dphi);
         }
 
@@ -367,15 +369,65 @@ namespace {
         const real inv_r      = 1 / r_i;
         const real inv_r_sin  = 1 / (r_i * sin_th);
 
-        cell_acc[idx] = rrgsim::mesh::sph::coord_spherical_to_rect(
-            make_real3(
-                -dgrav_dr,
-                -inv_r * dgrav_dtheta,
-                -inv_r_sin * dgrav_dphi
-            )
-        );
+        SphAccelerationData acc;
+        acc.a_r = -dgrav_dr;
+        acc.a_theta = -inv_r * dgrav_dtheta;
+        acc.a_phi = -inv_r_sin * dgrav_dphi;
+        acc.sin_theta = sin_th;
+        acc.cos_theta = cos_th;
+        acc.sin_phi = sin_phi;
+        acc.cos_phi = cos_phi;
+        return acc;
     }
-} // namespace
+
+    __global__ void calc_acceleration_field_rect_(
+        real3* __restrict__ cell_acc,
+        const real* __restrict__ cell_phi
+    )
+    {
+        const int i = threadIdx.x + blockIdx.x * blockDim.x;
+        const int j = threadIdx.y + blockIdx.y * blockDim.y;
+        const int k = threadIdx.z + blockIdx.z * blockDim.z;
+
+        const int NR = sph_grid_info_.nr;
+        const int NT = sph_grid_info_.nt;
+        const int NP = sph_grid_info_.np;
+
+        if (i >= NR || j >= NT || k >= NP) return;
+
+        SphAccelerationData acc = calc_acceleration_field(make_int3(i, j, k), cell_phi);
+
+        real ax = acc.a_r * acc.sin_theta * acc.sin_phi +
+                acc.a_theta * acc.cos_theta * acc.cos_phi -
+                acc.a_phi * acc.sin_phi;
+        real ay = acc.a_r * acc.sin_theta * acc.sin_phi +
+                acc.a_theta * acc.cos_theta * acc.sin_phi +
+                acc.a_phi * acc.cos_phi;
+        real az = acc.a_r * acc.cos_theta -
+                acc.a_theta * acc.sin_theta;
+
+        cell_acc[sph_index_(i, j, k)] = make_real3(ax, ay, az);
+    }
+
+    __global__ void calc_acceleration_field_spherical_(
+        real3* __restrict__ cell_acc,
+        const real* __restrict__ cell_phi
+    )
+    {
+        const int i = threadIdx.x + blockIdx.x * blockDim.x;
+        const int j = threadIdx.y + blockIdx.y * blockDim.y;
+        const int k = threadIdx.z + blockIdx.z * blockDim.z;
+
+        const int NR = sph_grid_info_.nr;
+        const int NT = sph_grid_info_.nt;
+        const int NP = sph_grid_info_.np;
+
+        if (i >= NR || j >= NT || k >= NP) return;
+
+        SphAccelerationData acc = calc_acceleration_field(make_int3(i, j, k), cell_phi);
+        cell_acc[sph_index_(i, j, k)] = make_real3(acc.a_r, acc.a_theta, acc.a_phi);
+    }
+} // namespace detail
 
 void SphMeshSolver::init(
     const sGridContext_ grid_
@@ -395,7 +447,7 @@ void SphMeshSolver::assign_particles_to_cells(
 )
 {
     spdlog::trace("assign_particles_to_cells_spherical_({}, {})", over.particles, over.blocks);
-    RR::CUDA::CuCall(assign_particles_to_cells_spherical_, over.particles, over.blocks) (
+    RR::CUDA::CuCall(detail::assign_particles_to_cells_spherical_, over.particles, over.blocks) (
         particles_->pos_,
         grid_->particles_cell_info_,
         grid_->cell_info_
@@ -409,14 +461,14 @@ void SphMeshSolver::deposit_mass(
 )
 {
     spdlog::trace("deposit_mass({}, {})", over.particles, over.blocks);
-	RR::CUDA::CuCall(deposit_real_CIC_spherical_, over.particles, over.blocks) (
+	RR::CUDA::CuCall(detail::deposit_real_CIC_spherical_, over.particles, over.blocks) (
 		particles_->pos_,
 		particles_->mass_,
 		grid_->rho_
 	);
 
     spdlog::trace("mass_to_density({}, {})", BLOCK_SIZE, BLOCK_SIZE);
-    RR::CUDA::CuCall(mass_to_density_spherical_, BLOCK_SIZE, BLOCK_SIZE) (
+    RR::CUDA::CuCall(detail::mass_to_density_spherical_, BLOCK_SIZE, BLOCK_SIZE) (
         grid_->rho_
     );
 }
@@ -433,7 +485,7 @@ void SphMeshSolver::project_particles_acceleration_on_grid(
 
 	grid_->acc_.set_zero();
 
-	RR::CUDA::CuCall(deposit_real3_CIC_spherical_, over.particles, over.blocks) (
+	RR::CUDA::CuCall(detail::deposit_real3_CIC_spherical_, over.particles, over.blocks) (
 		particles_->pos_,
 		particles_->acc_,
 		grid_->acc_
@@ -452,7 +504,7 @@ void SphMeshSolver::project_particles_grav_on_grid(
 
 	grid_->grav_curr_.set_zero();
 
-	RR::CUDA::CuCall(deposit_real_CIC_spherical_, over.particles, over.blocks) (
+	RR::CUDA::CuCall(detail::deposit_real_CIC_spherical_, over.particles, over.blocks) (
 		particles_->pos_,
 		particles_->grav_,
 		grid_->grav_curr_
@@ -475,7 +527,7 @@ void SphMeshSolver::calc_acceleration_field(
         static_cast<unsigned>(OverInfo::split_into_blocks(grid_info(grid_).np, BLOCK_SIZE_IN_3D))
     };
 
-    RR::CUDA::CuCall(calc_acceleration_field_sph_, blocks_per_grid, threads_per_block) (
+    RR::CUDA::CuCall(detail::calc_acceleration_field_rect_, blocks_per_grid, threads_per_block) (
         grid_->acc_,
         grid_->grav_curr_
     );
@@ -497,7 +549,7 @@ void SphMeshSolver::calc_grav_by_center_of_mass(
         static_cast<unsigned>(OverInfo::split_into_blocks(grid_info(grid_).np, BLOCK_SIZE_IN_3D))
     };
     grid_->grav_curr_.set_zero();
-    RR::CUDA::CuCall(calc_grav_by_center_of_mass_sph_, blocks_per_grid, threads_per_block) (
+    RR::CUDA::CuCall(detail::calc_grav_by_center_of_mass_spherical_, blocks_per_grid, threads_per_block) (
         grid_->grav_curr_,
         center_of_mass,
         total_mass
@@ -524,7 +576,7 @@ void SphMeshSolver::project_grid_acceleration_on_particles(
 {
     auto over = OverInfo::calc(0, particles_->info.ntotal);
 
-	RR::CUDA::CuCall(project_real3_CIC_spherical_, over.particles, over.blocks) (
+	RR::CUDA::CuCall(detail::project_real3_CIC_spherical_, over.particles, over.blocks) (
 		particles_->pos_,
 		grid_->acc_,
 		particles_->acc_
@@ -538,7 +590,7 @@ void SphMeshSolver::project_grid_grav_on_particles(
 {
     auto over = OverInfo::calc(0, particles_->info.ntotal);
 
-	RR::CUDA::CuCall(project_real_CIC_spherical_, over.particles, over.blocks) (
+	RR::CUDA::CuCall(detail::project_real_CIC_spherical_, over.particles, over.blocks) (
 		particles_->pos_,
 		grid_->grav_curr_,
 		particles_->grav_

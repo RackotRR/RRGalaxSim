@@ -60,11 +60,84 @@ namespace rrgsim::mesh::sph {
         ) override;
     };
 
-    inline __device__
-    size_t cell_index(int i, int j, int k) {
-        return (size_t)i
-            +  (size_t)sph_grid_info_.nr * (size_t)j
-            +  (size_t)sph_grid_info_.nr * sph_grid_info_.nt * (size_t)k;
-    }
+    namespace detail {
+        using rrgsim::common::detail::ParticleCellInfo;
+        using rrgsim::common::detail::CellInfo;
+
+        struct SphAccelerationData {
+            real a_r;
+            real a_theta;
+            real a_phi;
+            real sin_theta, cos_theta;
+            real sin_phi, cos_phi;
+        };
+
+        __global__ void assign_particles_to_cells_spherical_(
+            const real3* __restrict__ particles_pos,
+            ParticleCellInfo* __restrict__ particles_cell_info,
+            CellInfo* __restrict__ cellInfo
+        );
+
+        __device__ DataCIC3
+        deposit_CIC_spherical_(
+            const real3& pos
+        );
+
+        __global__ void deposit_real_CIC_spherical_(
+            const real3* __restrict__ particle_pos,
+            const real*  __restrict__ particle_real,
+            real*        __restrict__ cell_real
+        );
+
+        __global__ void deposit_real3_CIC_spherical_(
+            const real3* __restrict__ particle_pos,
+            const real3* __restrict__ particle_real3,
+            real3*       __restrict__ cell_real3
+        );
+
+        __global__ void project_real_CIC_spherical_(
+            const real3* __restrict__ particle_pos,
+            const real*  __restrict__ cell_real,
+            real*        __restrict__ particle_real
+        );
+
+        __global__ void project_real3_CIC_spherical_(
+            const real3* __restrict__ particle_pos,
+            const real3* __restrict__ cell_real3,
+            real3*       __restrict__ particle_real3
+        );
+
+        __global__ void mass_to_density_spherical_(
+            real* cell_rho
+        );
+
+        __global__ void calc_grav_by_center_of_mass_spherical_(
+            real* __restrict__ potential,
+            real3 center_of_mass,
+            real total_mass
+        );
+
+        __device__ SphAccelerationData calc_acceleration_field(
+            int3 ijk,
+            const real* cell_phi
+        );
+
+        /// @brief Поле ускорения в прямоугольной системе координат
+        /// @param[out] cell_acc Поле ускорения
+        /// @param cell_phi Поле потенциала
+        __global__ void calc_acceleration_field_rect_(
+            real3* __restrict__ cell_acc,
+            const real* __restrict__ cell_phi
+        );
+
+        /// @brief Поле ускорения в сферической системе координат
+        /// @param[out] cell_acc Поле ускорения
+        /// @param cell_phi Поле потенциала
+        __global__ void calc_acceleration_field_spherical_(
+            real3* __restrict__ cell_acc,
+            const real* __restrict__ cell_phi
+        );
+
+    } // namespace detail
 
 } // namespace rrgsim::mesh::sph

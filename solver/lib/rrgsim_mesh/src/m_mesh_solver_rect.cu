@@ -13,12 +13,10 @@ namespace rrgsim::mesh::rect {
 
 using rrgsim::common::particles_info_;
 using rrgsim::common::BLOCK_SIZE;
-using rrgsim::common::detail::ParticleCellInfo;
-using rrgsim::common::detail::CellInfo;
 using rrgsim::common::OverInfo;
 using RR::CUDA::CuDarray;
 
-namespace {
+namespace detail {
     __global__ void assign_particles_to_cells_rect_(
         const real3* __restrict__ particles_pos,
         ParticleCellInfo* __restrict__ particles_cell_info,
@@ -57,9 +55,10 @@ namespace {
         particles_cell_info[i_part].id_in_cell = pos;
     }
 
-    /// @brief Вычисляет веса и индексы 8 узлов сетки для CIC-интерполяции в точке pos
-    __device__ __forceinline__ DataCIC3
-    deposit_CIC_rect_(const real3& pos) {
+    __device__ DataCIC3
+    deposit_CIC_rect_(
+        const real3& pos
+    ) {
         const int  nx         = rect_grid_info_.nx;
         const real dx         = rect_grid_info_.dx;
         const real inv_dx     = 1. / dx;
@@ -203,7 +202,9 @@ namespace {
         particle_real3[p] = value;
     }
 
-    __global__ void mass_to_density_rect_(real* cell_rho) {
+    __global__ void mass_to_density_rect_(
+        real* cell_rho
+    ) {
         const size_t n = rrgsim::common::cube((size_t)rect_grid_info_.nx);
         for (size_t c = (size_t)blockIdx.x * blockDim.x + threadIdx.x;
             c < n;
@@ -215,7 +216,7 @@ namespace {
     }
 
     __global__ void calc_acceleration_field_(
-        real3* __restrict__ cell_acc, // сила на единицу массы
+        real3* __restrict__ cell_acc,
         const real* __restrict__ cell_phi
     )
     {
@@ -268,8 +269,6 @@ namespace {
         cell_acc[xyz] = dphi;
     }
 
-    /// @brief Ядро для расчета гравитационного потенциала
-    /// Использует 3D сетку потоков
     __global__ void calc_grav_by_center_of_mass_(
         real* __restrict__ potential,
         real3 center_of_mass,
@@ -310,7 +309,7 @@ namespace {
         const real G = 1.;
         potential[rect_index_(i, j, k)] = -G * total_mass / r;
     }
-} // namespace
+} // namespace detail
 
 void RectMeshSolver::init(
     const sGridContext_ grid_
@@ -330,7 +329,7 @@ void RectMeshSolver::assign_particles_to_cells(
 )
 {
     spdlog::trace("assign_particles_to_cells_rect_({}, {})", over.particles, over.blocks);
-    RR::CUDA::CuCall(assign_particles_to_cells_rect_, over.particles, over.blocks) (
+    RR::CUDA::CuCall(detail::assign_particles_to_cells_rect_, over.particles, over.blocks) (
         particles_->pos_,
         grid_->particles_cell_info_,
         grid_->cell_info_
@@ -347,14 +346,14 @@ void RectMeshSolver::deposit_mass(
 
     grid_->rho_.set_zero();
 
-	RR::CUDA::CuCall(deposit_real_CIC_rect_, over.particles, over.blocks) (
+	RR::CUDA::CuCall(detail::deposit_real_CIC_rect_, over.particles, over.blocks) (
 		particles_->pos_,
 		particles_->mass_,
 		grid_->rho_
 	);
 
     spdlog::trace("mass_to_density({}, {})", BLOCK_SIZE, BLOCK_SIZE);
-    RR::CUDA::CuCall(mass_to_density_rect_, BLOCK_SIZE, BLOCK_SIZE) (
+    RR::CUDA::CuCall(detail::mass_to_density_rect_, BLOCK_SIZE, BLOCK_SIZE) (
         grid_->rho_
     );
 }
@@ -372,7 +371,7 @@ void RectMeshSolver::calc_acceleration_field(
     dim3 threads_per_block{ BLOCK_SIZE_IN_3D, BLOCK_SIZE_IN_3D, BLOCK_SIZE_IN_3D };
     dim3 blocks_per_grid{ blocks_count, blocks_count, blocks_count };
 
-    RR::CUDA::CuCall(calc_acceleration_field_, blocks_per_grid, threads_per_block) (
+    RR::CUDA::CuCall(detail::calc_acceleration_field_, blocks_per_grid, threads_per_block) (
         grid_->acc_,
         grid_->grav_curr_
     );
@@ -390,7 +389,7 @@ void RectMeshSolver::project_particles_acceleration_on_grid(
 
 	grid_->acc_.set_zero();
 
-	RR::CUDA::CuCall(deposit_real3_CIC_rect_, over.particles, over.blocks) (
+	RR::CUDA::CuCall(detail::deposit_real3_CIC_rect_, over.particles, over.blocks) (
 		particles_->pos_,
 		particles_->acc_,
 		grid_->acc_
@@ -409,7 +408,7 @@ void RectMeshSolver::project_particles_grav_on_grid(
 
     grid_->grav_curr_.set_zero();
 
-	RR::CUDA::CuCall(deposit_real_CIC_rect_, over.particles, over.blocks) (
+	RR::CUDA::CuCall(detail::deposit_real_CIC_rect_, over.particles, over.blocks) (
 		particles_->pos_,
 		particles_->grav_,
 		grid_->grav_curr_
@@ -430,7 +429,7 @@ void RectMeshSolver::calc_grav_by_center_of_mass(
     dim3 blocks_per_grid{ blocks_count, blocks_count, blocks_count };
 
     grid_->grav_curr_.set_zero();
-    RR::CUDA::CuCall(calc_grav_by_center_of_mass_, blocks_per_grid, threads_per_block) (
+    RR::CUDA::CuCall(detail::calc_grav_by_center_of_mass_, blocks_per_grid, threads_per_block) (
         grid_->grav_curr_,
         center_of_mass,
         total_mass
@@ -457,7 +456,7 @@ void RectMeshSolver::project_grid_acceleration_on_particles(
 {
     auto over = OverInfo::calc(0, particles_->info.ntotal);
 
-	RR::CUDA::CuCall(project_real3_CIC_rect_, over.particles, over.blocks) (
+	RR::CUDA::CuCall(detail::project_real3_CIC_rect_, over.particles, over.blocks) (
 		particles_->pos_,
 		grid_->acc_,
 		particles_->acc_
@@ -471,7 +470,7 @@ void RectMeshSolver::project_grid_grav_on_particles(
 {
     auto over = OverInfo::calc(0, particles_->info.ntotal);
 
-	RR::CUDA::CuCall(project_real_CIC_rect_, over.particles, over.blocks) (
+	RR::CUDA::CuCall(detail::project_real_CIC_rect_, over.particles, over.blocks) (
 		particles_->pos_,
 		grid_->grav_curr_,
 		particles_->grav_

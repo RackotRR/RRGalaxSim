@@ -5,11 +5,10 @@
 
 namespace rrgsim::mesh::polar {
 
-    namespace {
+    namespace detail {
 
         using rrgsim::common::particles_info_;
         using rrgsim::common::polar_grid_info_;
-        using rrgsim::common::detail::CellInfo;
 
         __device__ real polar_cell_area(int ri) {
             using rrgsim::common::sqr;
@@ -64,8 +63,10 @@ namespace rrgsim::mesh::polar {
             atomicAdd(&cell_info_[i_cell].count, 1);
         }
 
-        __device__ __forceinline__ rrgsim::mesh::DataCIC2
-        deposit_CIC_polar_(const real3& pos) {
+        __device__ rrgsim::mesh::DataCIC2
+        deposit_CIC_polar_(
+            const real3& pos
+        ) {
             using rrgsim::common::clamp;
             using rrgsim::mesh::polar::coord_polar_to_uniform;
             using rrgsim::mesh::polar::coord_rect_to_polar;
@@ -137,7 +138,9 @@ namespace rrgsim::mesh::polar {
         }
 
 
-        __global__ void mass_to_density_polar_(real* cell_rho) {
+        __global__ void mass_to_density_polar_(
+            real* cell_rho
+        ) {
             const size_t n = (size_t)polar_grid_info_.nr * polar_grid_info_.np;
             for (size_t c = (size_t)blockIdx.x * blockDim.x + threadIdx.x;
                 c < n;
@@ -149,7 +152,7 @@ namespace rrgsim::mesh::polar {
             }
         }
 
-    } // namespace
+    } // namespace detail
 
 
 const PolarGridInfo& PolarMeshSolver::grid_info(
@@ -182,7 +185,7 @@ void PolarMeshSolver::assign_particles_to_cells(
 )
 {
     spdlog::trace("assign_particles_to_cells_polar_({}, {})", over.particles, over.blocks);
-    RR::CUDA::CuCall(assign_particles_to_cells_polar_, over.particles, over.blocks) (
+    RR::CUDA::CuCall(detail::assign_particles_to_cells_polar_, over.particles, over.blocks) (
         particles_->pos_,
         grid_->cell_info_
     );
@@ -195,14 +198,14 @@ void PolarMeshSolver::deposit_mass(
 )
 {
     spdlog::trace("deposit_mass({}, {})", over.particles, over.blocks);
-	RR::CUDA::CuCall(deposit_real_CIC_polar_, over.particles, over.blocks) (
+	RR::CUDA::CuCall(detail::deposit_real_CIC_polar_, over.particles, over.blocks) (
 		particles_->pos_,
 		particles_->mass_,
 		grid_->rho_
 	);
 
     spdlog::trace("mass_to_density({}, {})", over.blocks, over.blocks);
-    RR::CUDA::CuCall(mass_to_density_polar_, over.blocks, over.blocks) (
+    RR::CUDA::CuCall(detail::mass_to_density_polar_, over.blocks, over.blocks) (
         grid_->rho_
     );
 }

@@ -28,4 +28,28 @@ namespace rrgsim::mesh::polar {
         ) override;
     };
 
+    namespace detail {
+        using rrgsim::common::detail::CellInfo;
+
+        __global__ void assign_particles_to_cells_polar_(
+            const real3* __restrict__ pos_,
+            CellInfo* __restrict__ cell_info_
+        );
+
+        __device__ rrgsim::mesh::DataCIC2
+        deposit_CIC_polar_(
+            const real3& pos
+        );
+
+        __global__ void deposit_real_CIC_polar_(
+            const real3* __restrict__ particle_pos,
+            const real*  __restrict__ particle_real,
+            real*        __restrict__ cell_real
+        );
+
+        __global__ void mass_to_density_polar_(
+            real* cell_rho
+        );
+    } // namespace detail
+
 } // namespace rrgsim::mesh::polar

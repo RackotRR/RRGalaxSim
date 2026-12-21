@@ -12,6 +12,9 @@ namespace rrgsim::common {
 constexpr int BLOCK_SIZE = 256;
 constexpr int BLOCK_SIZE_IN_3D = 8;
 
+/// @brief Гравитационная постоянная в расчёте
+constexpr real G = 1.;
+
 struct ParticlesInfo {
     int ntotal;
 };

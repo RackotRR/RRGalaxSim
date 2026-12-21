@@ -20,4 +20,16 @@ target_link_libraries(${PROJECT_NAME}
     PUBLIC
         rrgsim_common
         rrgsim_mesh
+        rrgsim_io
+)
+
+
+add_executable(${PROJECT_NAME}_test
+    test/test_wave_sph.cu
+    test/main.cpp
+)
+target_link_libraries(${PROJECT_NAME}_test
+    PUBLIC
+        rrgsim_wave
+        MereTDD::MereTDD
 )

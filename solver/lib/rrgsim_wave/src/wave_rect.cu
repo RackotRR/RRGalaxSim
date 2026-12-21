@@ -253,12 +253,7 @@ void WaveRectSolver::fill_in_initial_grav(
 void WaveRectSolver::setup(
     rrgsim::common::sGridContext_ grid_
 ) {
-    // выводим шаг по времени из условия CFL
-    const auto& rect_grid_info = std::get<rrgsim::common::RectGridInfo>(params.grid_info);
-    real dx = rect_grid_info.dx;
-    real c = params.wave_params.wave_speed;
-    constexpr real DIM = 3;
-    params.wave_params.dt = 0.5 * dx / (c * std::sqrt(DIM));
+    params.wave_params.dt = this->calc_dt();
     spdlog::debug("WaveRectSolver::setup wave_params.dt = {}", params.wave_params.dt);
     RR::CUDA::CuCopyToSymbol(params.wave_params, wave_params_, RR::CUDA::ToDevice);
 
@@ -278,6 +273,15 @@ void WaveRectSolver::step(rrgsim::common::sGridContext_ grid_) {
         grid_->grav_prev_,
         grid_->rho_
     );
+}
+
+double WaveRectSolver::calc_dt() const {
+    const auto& rect_grid_info = std::get<rrgsim::common::RectGridInfo>(params.grid_info);
+    real dx = rect_grid_info.dx;
+    real c = params.wave_params.wave_speed;
+    constexpr real DIM = 3;
+    real dt = 0.5 * dx / (c * std::sqrt(DIM));
+    return dt;
 }
 
 

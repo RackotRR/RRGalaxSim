@@ -306,8 +306,7 @@ namespace detail {
         r = max(r, softening);
 
         // Гравитационный потенциал: phi = -G * M / r
-        const real G = 1.;
-        potential[rect_index_(i, j, k)] = -G * total_mass / r;
+        potential[rect_index_(i, j, k)] = -rrgsim::common::G * total_mass / r;
     }
 } // namespace detail
 

@@ -15,6 +15,9 @@ public:
         rrgsim::common::sGridContext_ grid_
     ) override;
 
+protected:
+    double calc_dt() const override;
+
 private:
     void fill_in_initial_grav(
         rrgsim::common::sGridContext_ grid_,

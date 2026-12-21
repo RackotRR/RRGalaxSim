@@ -49,6 +49,10 @@ public:
         int max_iterations
     );
 
+protected:
+    // выводит шаг по времени из условия CFL
+    virtual double calc_dt() const = 0;
+
 private:
     void setup_boundary_params() const;
 

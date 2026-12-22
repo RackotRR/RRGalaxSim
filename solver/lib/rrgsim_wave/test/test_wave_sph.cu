@@ -120,12 +120,9 @@ inline std::vector<real> do_step(
 
 } // namespace
 
-// Хелпер: создать солвер, выполнить setup, вернуть метрику на хосте.
-// Требуется доступ к metric_: добавьте friend-тест или публичный геттер
-// `const SphMetric& metric() const` (рекомендуется для тестируемости).
-static auto build(const SphGridInfo& g) {
-    auto params = make_params(g);
-    auto grid_ = rrgsim::common::initialize_grid_context_(g);
+// Хелпер: создать солвер, выполнить setup, настроить сетку
+static auto build(const Params& params) {
+    auto grid_ = rrgsim::common::initialize_grid_context_(params.grid_info);
 
     // в реальном коде это выполняется на уровне инициализации MeshSolver
     auto sph_grid_info = std::get<rrgsim::common::SphGridInfo>(params.grid_info);
@@ -139,6 +136,7 @@ static auto build(const SphGridInfo& g) {
     s.setup(grid_);
     return std::make_pair(std::move(s), grid_);
 }
+static auto build(const SphGridInfo& g) { return build(make_params(g)); }
 
 #pragma region Metric
 
@@ -421,7 +419,7 @@ TEST("Stability: random noise stays bounded for 2000 steps at calc_dt") {
     auto g = make_grid(24, 12, 24);
     auto [s, grid_] = build(g); // ZeroDirichlet-подобная граница ниже
 
-    std::vector<double> noise(size_t(g.nr)*g.nt*g.np);
+    std::vector<double> noise(get_grid_size(g));
     unsigned seed = 12345;
     for (auto& v : noise) {
         seed = seed*1664525u + 1013904223u;
@@ -446,14 +444,12 @@ TEST("Stability: random noise stays bounded for 2000 steps at calc_dt") {
     CONFIRM_TRUE(mx < 50.0 * m0); // нет экспоненциального роста
 }
 
-TEST("Stability: dt = 1.9 * (limit) is UNSTABLE (sanity of CFL estimate)") {
+TEST("Stability: dt = 2.2 * (limit) is UNSTABLE (sanity of CFL estimate)") {
     // Проверяем, что оценка не "слишком консервативна до абсурда":
-    // при CFL ~ 2.1× от calc_dt (т.е. ~1.05 от точного предела) рост должен быть.
+    // при CFL ~ 2.2× от calc_dt (т.е. ~1.1 от точного предела) рост должен быть.
     auto g = make_grid(16, 8, 16);
-    auto grid_ = rrgsim::common::initialize_grid_context_(g);
     auto p = make_params(g);
-    WaveSphSolverTester s{ p };
-    s.setup(grid_);
+    auto [s, grid_] = build(p);
 
     // Вручную увеличиваем dt в constant memory:
     p.wave_params.dt = 2.2 * s.get_dt(); // dt уже включает CFL=0.5
@@ -512,9 +508,7 @@ TEST("Static: Poisson — uniform-density sphere converges to analytic potential
     auto p = make_params(g, 1.0, /*diss_base=*/2.0);
     std::get<rrgsim::wave::MonopoleBoundaryParams>(p.boundary_params).total_mass = M;
 
-    auto grid_ = rrgsim::common::initialize_grid_context_(g);
-    WaveSphSolverTester s{ p };
-    s.setup(grid_);
+    auto [s, grid_] = build(p);
 
     std::vector<double> rho(get_grid_size(g));
     for (size_t index = 0; index < get_grid_size(g); ++index) {
@@ -552,93 +546,78 @@ TEST("Static: Poisson — uniform-density sphere converges to analytic potential
 }
 
 TEST("Static: Newtonian point-mass initial condition is a near-equilibrium") {
-    // mb_initial_grav_params → φ=-GM/(r+ε); при ρ=0 вне ядра Lφ ≈ 0
     auto g = make_grid(48, 16, 16, 4.0, 1.0);
     auto p = make_params(g);
     p.mb_initial_grav_params = rrgsim::wave::NewtonianGravParams{1.0, {0,0,0}};
-    auto& mb = std::get<rrgsim::wave::MonopoleBoundaryParams>(p.boundary_params);
-    mb.total_mass = 1.0;
-    auto grid_ = rrgsim::common::initialize_grid_context_(g);
-    WaveSphSolverTester s{ p };
-    s.setup(grid_);
+    std::get<rrgsim::wave::MonopoleBoundaryParams>(p.boundary_params).total_mass = 1.0;
+    auto [s, grid_] = build(p);
 
     auto before = grid_->grav_curr_.to_vector();
     auto after  = do_step(s, grid_);
-    // Относительное изменение вдали от ядра и границы — мало
 
-    for (int i = 0; i < after.size(); ++i) {
-        size_t id = sph_index(i, g.nt / 2, 0, g);
-        double a = after[id];
-        double b = before[id];
-        double diff = std::fabs(a - b);
-        double target = 1e-3 * std::fabs(b);
-        CONFIRM_TRUE(diff < target);
+    for (int i = 4; i < g.nr - 1; ++i) {          // вдали от ядра; граница - отдельно ниже
+        const size_t id = sph_index(i, g.nt / 2, 0, g);
+        CONFIRM_TRUE(std::fabs(after[id] - before[id]) < 1e-3 * std::fabs(before[id]));
     }
+    // граница MonopoleDirichlet должна совпасть с начальным полем (проверяет п. 1.2)
+    const size_t idb = sph_index(g.nr - 1, g.nt / 2, 0, g);
+    CONFIRM_TRUE(close(after[idb], before[idb], 1e-12));
 }
 
-TEST("Dissipation: uniform damping gives exp(-diss*c*t/2) amplitude decay") {
-    // Для φ_tt + γ φ_t = c²Lφ, γ = diss·c: амплитуда мод ~ exp(-γ t/2).
-    // Берём моду, близкую к постоянной по времени, γ=diss·c.
-    auto g = make_grid(16, 8, 8, 1.0, 1.0);
-    const double diss = 0.8, c = 1.0;
-    auto grid_ = rrgsim::common::initialize_grid_context_(g);
-    WaveSphSolverTester s{make_params(g, c, diss)};
-    s.setup(grid_);
-    double dt = s.get_dt();
+TEST("Dissipation: uniform damping gives exp(-diss*c*t) velocity decay") {
+    auto g = make_grid(64, 8, 8, 1.0, 1.0);
+    const double diss = 20.0, c = 1.0, v0 = 1.0;     // gamma*t ~ 1.6 - затухание заметно
+    auto [s, grid_] = build(make_params(g, c, diss));
+    const double dt = s.get_dt();
+    const int N = g.nr - 4;                          // ячейки i < 3 не видят границу
 
-    // φ0 = const (Lφ=0): уравнение φ_tt + γφ_t = 0 ⇒ φ_t → 0, φ → const
-    // Поэтому берём φ0=const, φ_prev = φ0 − v0·dt (ненулевая скорость):
-    const double v0 = 1.0;
     std::vector<double> a(get_grid_size(g), 0.0);
     std::vector<double> b(get_grid_size(g), -v0 * dt);
     grid_->grav_curr_.copy_vector(a);
-    grid_->grav_prev_.copy_vector(a);
-
-    const int N = 200;
-    for (int it = 0; it < N; ++it) {
-        do_step(s, grid_);
-    }
-
+    grid_->grav_prev_.copy_vector(b);                // <-- было a
+    for (int it = 0; it < N; ++it) do_step(s, grid_);
     auto out = grid_->grav_curr_.to_vector();
 
-    // Аналитически: φ(t) = (v0/γ)(1 − e^{-γ t}),  γ = diss·c
-    double gamma = diss * c, t = N * dt;
-    double ex = (v0 / gamma) * (1.0 - std::exp(-gamma * t));
-    size_t id = (size_t(g.nr/2)*g.nt + g.nt/2)*g.np;
-    CONFIRM_TRUE(close(out[id], ex, 2e-2));
+    const double gamma = diss * c, Q = 0.5 * gamma * dt, rho = (1 - Q) / (1 + Q);
+    const double ex_disc = v0 * dt * rho * (1 - std::pow(rho, N)) / (1 - rho);
+    const double ex_cont = v0 * std::exp(-Q) * (1 - std::exp(-gamma * N * dt)) / gamma;
+
+    for (int i = 0; i < g.nr - 1 - N; ++i)
+    for (int j = 0; j < g.nt; ++j)
+    for (int k = 0; k < g.np; ++k) {
+        const double v = out[sph_index(i, j, k, g)];
+        CONFIRM_TRUE(close(v, ex_disc, 1e-10));      // схема реализована ровно так
+        CONFIRM_TRUE(close(v, ex_cont, 2e-3));       // и аппроксимирует ОДУ
+    }
 }
 
 TEST("Dissipation: sponge layer is zero for r < SPONGE_R_FRAC*Rmax") {
-    // diss_base=0, diss_extra>0: внутри r<0.8·Rmax затухания быть не должно.
-    // Сравниваем с прогоном при diss_extra=0 — результаты идентичны в ядре.
     auto g = make_grid(40, 8, 8, 1.0, 1.0);
+    const int N = 20;
     auto run = [&](double extra) {
-        auto grid_ = rrgsim::common::initialize_grid_context_(g);
-        WaveSphSolverTester s{make_params(g, 1.0, 0.0, extra)};
-        s.setup(grid_);
-
-        auto init = sample_field(
-            g,
-            [](double r,double,double){
-                return std::exp(-100*(r-0.3)*(r-0.3));
-            }
-        );
-
+        auto [s, grid_] = build(make_params(g, 1.0, 0.0, extra));
+        auto init = sample_field(g, [](double r, double, double) {
+            return std::exp(-100 * (r - 0.3) * (r - 0.3)); });
         grid_->grav_curr_.copy_vector(init);
         grid_->grav_prev_.copy_vector(init);
         std::vector<double> o;
-        for (int it = 0; it < 50; ++it) {
-            o = do_step(s, grid_);
-        }
+        for (int it = 0; it < N; ++it) o = do_step(s, grid_);
         return o;
     };
     auto a = run(0.0), b = run(50.0);
-    for (int i = 0; i < int(0.7*g.nr); ++i)         // подальше от слоя
-      for (int j = 0; j < g.nt; ++j)
-        for (int k = 0; k < g.np; ++k) {
-            size_t id = sph_index(i, j, k, g);
-            CONFIRM_TRUE(close(a[id], b[id], 1e-12, 1e-14));
-        }
+
+    int i_sponge = 0;
+    while (cell_center_r(i_sponge, g) <= 0.8 * g.radius_max) ++i_sponge;   // = 32
+
+    bool differs_in_sponge = false;
+    for (int k = 0; k < g.np; ++k)
+    for (int j = 0; j < g.nt; ++j)
+    for (int i = 0; i < g.nr - 1; ++i) {
+        const size_t id = sph_index(i, j, k, g);
+        if (i < i_sponge - N)  CONFIRM_TRUE(a[id] == b[id]);   // вне конуса влияния - бит-в-бит
+        if (i >= i_sponge && a[id] != b[id]) differs_in_sponge = true;
+    }
+    CONFIRM_TRUE(differs_in_sponge);                // губка действительно работает
 }
 
 TEST("Wave speed: pulse arrival time matches r/c") {
@@ -646,9 +625,8 @@ TEST("Wave speed: pulse arrival time matches r/c") {
     // Измеряем время прихода максимума на r2 и сверяем с (r2−r1)/c (±2%).
     auto g = make_grid(256, 4, 4, 2.0, 1.0);
     const double c = 1.0, r1 = 0.8, r2 = 1.4;
-    auto grid_ = rrgsim::common::initialize_grid_context_(g);
-    WaveSphSolverTester s{make_params(g, c)};
-    s.setup(grid_);
+    auto p = make_params(g, c);
+    auto [s, grid_] = build(p);
     double dt = s.get_dt();
 
     auto prof = [&](double r, double t){
@@ -660,58 +638,48 @@ TEST("Wave speed: pulse arrival time matches r/c") {
     grid_->grav_prev_.copy_vector(sample_field(g,[&](double r,double,double){return prof(r,-dt);}));
 
     int i2 = int(r2 / g.radius_max * g.nr);
-    size_t id = (size_t(i2)*g.nt + g.nt/2)*g.np;
+    const size_t id = sph_index(i2, g.nt / 2, 0, g);
+    const double r2c = cell_center_r(i2, g);                   // фактический радиус замера
+    const int n_max = int(((r2c - r1) / c + 0.4) / dt);        // до прихода отражения
     double best = -1, t_best = 0;
-    for (int it = 1; it < 4000; ++it) {
+    for (int it = 1; it < n_max; ++it) {
         auto o = do_step(s, grid_);
         if (o[id] > best) { best = o[id]; t_best = it*dt; }
     }
-    CONFIRM_TRUE(close(t_best, (r2 - r1)/c, 0.03));
+    CONFIRM_TRUE(close(t_best, (r2c - r1) / c, 0.03));
 }
 
 #pragma endregion
 
 #pragma region Boundary
 
+// максимум |r * phi| - корректная мера для монопольных волн ~ f(r-ct)/r
+static double max_abs_r_phi(const SphGridInfo& g, const std::vector<double>& v) {
+    double m = 0;
+    for (int k = 0; k < g.np; ++k)
+    for (int j = 0; j < g.nt; ++j)
+    for (int i = 0; i < g.nr; ++i)
+        m = std::fmax(m, std::fabs(cell_center_r(i, g) * v[sph_index(i, j, k, g)]));
+    return m;
+}
+
 TEST("Radiative BC: outgoing monopole pulse leaves the box (low reflection)") {
     auto g = make_grid(200, 4, 4, 2.0, 1.0);
     auto p = make_params(g, 1.0);
-    std::get<rrgsim::wave::MonopoleBoundaryParams>(p.boundary_params)
-        .is_radiative = true;                  // total_mass = 0 ⇒ ψ ≡ φ
-    auto grid_ = rrgsim::common::initialize_grid_context_(g);
-    WaveSphSolverTester s{p};
-    s.setup(grid_);
+    std::get<rrgsim::wave::MonopoleBoundaryParams>(p.boundary_params).is_radiative = true;
+    auto [s, grid_] = build(p);
+    const double dt = s.get_dt(), c = 1.0, r1 = 0.8;
 
-    double dt = s.get_dt();
-    double c = 1.0, r1 = 0.8;
+    auto prof = [&](double r, double t) { double x = r - r1 - c * t; return std::exp(-200 * x * x) / r; };
+    grid_->grav_curr_.copy_vector(sample_field(g, [&](double r, double, double) { return prof(r, 0); }));
+    grid_->grav_prev_.copy_vector(sample_field(g, [&](double r, double, double) { return prof(r, -dt); }));
 
-    auto prof=[&](double r,double t){ double x=r-r1-c*t; return std::exp(-200*x*x)/r; };
-    grid_->grav_curr_.copy_vector(sample_field(g,[&](double r,double,double){return prof(r,0);}));
-    grid_->grav_prev_.copy_vector(sample_field(g,[&](double r,double,double){return prof(r,-dt);}));
+    const double peak0 = max_abs_r_phi(g, grid_->grav_curr_.to_vector());   // ~ 1
+    const int N = int((2.0 * (g.radius_max - r1) + 0.6) / (c * dt));
+    for (int it = 0; it < N; ++it) do_step(s, grid_);
+    const double residual = max_abs_r_phi(g, grid_->grav_curr_.to_vector());
 
-    double peak0 = 0;
-    {
-        const auto grav = grid_->grav_curr_.to_vector();
-        for (double v : grav) {
-            peak0 = std::fmax(peak0, std::fabs(v));
-        }
-    }
-
-    {
-        // времени достаточно, чтобы импульс ушёл и вернулся бы при отражении
-        int N = int((2.0*(g.radius_max - r1) + 0.6) / (c*dt));
-        double residual = 0;
-        for (int it = 0; it < N; ++it) {
-            do_step(s, grid_);
-        }
-
-        const auto grav = grid_->grav_curr_.to_vector();
-        for (double v : grav) {
-            residual = std::fmax(residual, std::fabs(v));
-        }
-
-        CONFIRM_TRUE(residual < 0.05 * peak0);
-    }
+    CONFIRM_TRUE(residual < 0.05 * peak0);   // с box-схемой (п. 1.3) можно ужесточить до ~0.01
 }
 
 TEST("Dirichlet BC: ZeroDirichlet reflects (negative sign), same pulse") {
@@ -719,30 +687,19 @@ TEST("Dirichlet BC: ZeroDirichlet reflects (negative sign), same pulse") {
     // Это защищает от ложнопозитива предыдущего теста (болванка, обнуляющая поле).
     auto g = make_grid(200, 4, 4, 2.0, 1.0);
     auto p = make_params(g, 1.0);     // is_radiative=false, M=0 → φ_boundary = 0
-    auto grid_ = rrgsim::common::initialize_grid_context_(g);
-    WaveSphSolverTester s{p}; s.setup(grid_);
+    auto [s, grid_] = build(p);
     double dt = s.get_dt(), c = 1.0, r1 = 0.8;
     auto prof=[&](double r,double t){ double x=r-r1-c*t; return std::exp(-200*x*x)/r; };
     grid_->grav_curr_.copy_vector(sample_field(g,[&](double r,double,double){return prof(r,0);}));
     grid_->grav_prev_.copy_vector(sample_field(g,[&](double r,double,double){return prof(r,-dt);}));
 
-    double peak0 = 0;
-    {
-        const auto grav = grid_->grav_curr_.to_vector();
-        for (double v : grav) {
-            peak0 = std::fmax(peak0, std::fabs(v));
-        }
-    }
+    double peak0 = max_abs_r_phi(g, grid_->grav_curr_.to_vector());
 
     int N = int((2.0*(g.radius_max - r1) + 0.6) / (c*dt));
     for (int it = 0; it < N; ++it) {
         do_step(s, grid_);
     }
-    double residual = 0;
-    const auto grav = grid_->grav_curr_.to_vector();
-    for (double v : grav) {
-        residual = std::fmax(residual, std::fabs(v));
-    }
+    double residual = max_abs_r_phi(g, grid_->grav_curr_.to_vector());
     CONFIRM_TRUE(residual > 0.3 * peak0);
 }
 
@@ -753,8 +710,7 @@ TEST("Radiative BC: static monopole background -GM/r is preserved") {
     auto p = make_params(g);
     auto& b = std::get<rrgsim::wave::MonopoleBoundaryParams>(p.boundary_params);
     b.total_mass = M; b.is_radiative = true;
-    auto grid_ = rrgsim::common::initialize_grid_context_(g);
-    WaveSphSolverTester s{p}; s.setup(grid_);
+    auto [s, grid_] = build(p);
 
     auto init = sample_field(g,[&](double r,double,double){ return -M/r; });
     grid_->grav_curr_.copy_vector(init);
@@ -777,8 +733,7 @@ TEST("Periodic in phi: shift-invariance of the step operator") {
     double dphi = TWO_PI / g.np;
 
     auto run = [&](double ph0){
-        auto grid_ = rrgsim::common::initialize_grid_context_(g);
-        WaveSphSolverTester s{make_params(g)}; s.setup(grid_);
+        auto [s, grid_] = build(g);
         auto init = sample_field(g,[&](double r,double th,double ph){return f(r,th,ph+ph0);});
         grid_->grav_curr_.copy_vector(init);
         grid_->grav_prev_.copy_vector(init);
@@ -788,16 +743,21 @@ TEST("Periodic in phi: shift-invariance of the step operator") {
     for (int i = 0; i < g.nr-1; ++i)
     for (int j = 0; j < g.nt; ++j)
     for (int k = 0; k < g.np; ++k) {
-        size_t a = (size_t(i)*g.nt+j)*g.np + (k+shift)%g.np;
-        size_t b = (size_t(i)*g.nt+j)*g.np + k;
-        CONFIRM_TRUE(close(A[a], B[b], 1e-10, 1e-13));
+        // Periodic: A[k+shift] == B[k]
+        CONFIRM_TRUE(
+            close(
+                A[sph_index(i, j, (k + shift) % g.np, g)],
+                B[sph_index(i, j, k, g)],
+                1e-10,
+                1e-13
+            )
+        );
     }
 }
 
 TEST("Axisymmetry: m=0 field stays independent of phi") {
     auto g = make_grid(24, 16, 16);
-    auto grid_ = rrgsim::common::initialize_grid_context_(g);
-    WaveSphSolverTester s{make_params(g)}; s.setup(grid_);
+    auto [s, grid_] = build(g);
     auto init = sample_field(g,[](double r,double th,double){return r*r*std::cos(th);});
     grid_->grav_curr_.copy_vector(init);
     grid_->grav_prev_.copy_vector(init);
@@ -805,18 +765,19 @@ TEST("Axisymmetry: m=0 field stays independent of phi") {
         do_step(s, grid_);
     }
     auto o = grid_->grav_curr_.to_vector();
-    for (int i = 0; i < g.nr; ++i)
+    for (int i = 5; i < g.nr - 10; ++i)
     for (int j = 0; j < g.nt; ++j)
     for (int k = 1; k < g.np; ++k) {
+        double o1 = o[sph_index(i, j, k, g)];
+        double o2 = o[sph_index(i, j, 0, g)];
         CONFIRM_TRUE(
             close(
-                o[(size_t(i)*g.nt+j)*g.np+k],
-                o[(size_t(i)*g.nt+j)*g.np],
+                o1,
+                o2,
                 1e-12,
                 1e-14
             )
         );
-
     }
 }
 

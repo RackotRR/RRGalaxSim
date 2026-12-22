@@ -285,28 +285,12 @@ namespace detail {
         // Проверка границ
         if (i >= NX || j >= NX || k >= NX) return;
 
-        // Координаты ячейки
-        real x = rect_grid_info_.domain_min + (i + 0.5) * rect_grid_info_.dx;
-        real y = rect_grid_info_.domain_min + (j + 0.5) * rect_grid_info_.dx;
-        real z = rect_grid_info_.domain_min + (k + 0.5) * rect_grid_info_.dx;
-
-        // Вектор от центра масс до точки
-        real dx_pos = x - center_of_mass.x;
-        real dy_pos = y - center_of_mass.y;
-        real dz_pos = z - center_of_mass.z;
-
-        // Квадрат расстояния
-        real r2 = dx_pos * dx_pos + dy_pos * dy_pos + dz_pos * dz_pos;
-
-        // Расстояние (с защитой от деления на ноль)
-        real r = sqrt(r2);
-
-        // Минимальное расстояние для избежания сингулярности
-        const real softening = 0.01;
-        r = max(r, softening);
-
-        // Гравитационный потенциал: phi = -G * M / r
-        potential[rect_index_(i, j, k)] = -rrgsim::common::G * total_mass / r;
+        potential[rect_index_(i, j, k)] = rrgsim::mesh::detail::monopole_grav(
+            rrgsim::mesh::rect::cell_center_(i, j, k),
+            center_of_mass,
+            total_mass,
+            rrgsim::mesh::rect::calc_r_min_()
+        );
     }
 } // namespace detail
 

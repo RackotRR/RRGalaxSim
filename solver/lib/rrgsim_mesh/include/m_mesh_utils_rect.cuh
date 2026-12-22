@@ -50,4 +50,14 @@ namespace rrgsim::mesh::rect {
         return cell_center(i, j, k, rect_grid_info_);
     }
 
+    // Обрезка сингулярности для потенциала
+    inline __host__ __device__
+    real calc_r_min(const RectGridInfo& gi) {
+        return 0.5 * gi.dx;
+    }
+    inline __device__
+    real calc_r_min_() {
+        return calc_r_min(rect_grid_info_);
+    }
+
 } // namespace rrgsim::mesh::rect

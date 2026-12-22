@@ -33,8 +33,8 @@ namespace rrgsim::mesh {
             return calc_cell_volume(cell_index(i, j, k));
         }
 
-        // минимальный шаг по координате
-        virtual real calc_min_dr() const = 0;
+        // минимальная радиальная координата для Ньютоновского потенциала
+        virtual real calc_min_r() const = 0;
 
         // характерный размер ячейки
         virtual real characteristic_cell_size() const = 0;
@@ -50,9 +50,7 @@ namespace rrgsim::mesh {
         }
 
         size_t cell_index(int i, int j, int k) const override {
-            return (size_t)i
-                + (size_t)rect_info.nx * (size_t)j
-                + (size_t)(rect_info.nx * rect_info.nx) * (size_t)k;
+            return rrgsim::mesh::rect::rect_index(i, j, k, rect_info);
         }
 
         int3 cell_index_to_ijk(size_t index) const override {
@@ -61,11 +59,7 @@ namespace rrgsim::mesh {
 
         real3 cell_center(size_t index) const override {
             auto [i, j, k] = cell_index_to_ijk(index);
-            return make_real3(
-                rrgsim::mesh::rect::cell_center_x(i, rect_info),
-                rrgsim::mesh::rect::cell_center_x(j, rect_info),
-                rrgsim::mesh::rect::cell_center_x(k, rect_info)
-            );
+            return rrgsim::mesh::rect::cell_center(i, j, k, rect_info);
         }
 
         real calc_volume() const override {
@@ -76,8 +70,8 @@ namespace rrgsim::mesh {
             return rrgsim::common::cube(rect_info.dx);
         }
 
-        real calc_min_dr() const override {
-            return rect_info.dx;
+        real calc_min_r() const override {
+            return rrgsim::mesh::rect::calc_r_min(rect_info);
         }
 
         real characteristic_cell_size() const override {
@@ -103,9 +97,7 @@ namespace rrgsim::mesh {
         // j (широта, colatitude),
         // k (долгота) — самый медленный.
         size_t cell_index(int i, int j, int k) const override {
-            return (size_t)i
-                + (size_t)sph_info.nr * (size_t)j
-                + (size_t)(sph_info.nr * sph_info.nt) * (size_t)k;
+            return rrgsim::mesh::sph::sph_index(i, j, k, sph_info);
         }
 
         int3 cell_index_to_ijk(size_t index) const override {
@@ -114,11 +106,7 @@ namespace rrgsim::mesh {
 
         real3 cell_center(size_t index) const override {
             auto [i, j, k] = cell_index_to_ijk(index);
-            return make_real3(
-                rrgsim::mesh::sph::cell_center_r(i, sph_info),
-                rrgsim::mesh::sph::cell_center_theta(j, sph_info),
-                rrgsim::mesh::sph::cell_center_phi(k, sph_info)
-            );
+            return rrgsim::mesh::sph::cell_center(i, j, k, sph_info);
         }
 
         real calc_volume() const override {
@@ -131,8 +119,8 @@ namespace rrgsim::mesh {
             return rrgsim::mesh::sph::sph_cell_volume(i, sph_info);
         }
 
-        real calc_min_dr() const override {
-            throw std::runtime_error{ "Not implemented" };
+        real calc_min_r() const override {
+            return rrgsim::mesh::sph::calc_r_min(sph_info);
         }
 
         real characteristic_cell_size() const override {

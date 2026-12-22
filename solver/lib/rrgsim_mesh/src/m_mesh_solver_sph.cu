@@ -244,31 +244,22 @@ namespace detail {
 
         for (int k = blockIdx.z * blockDim.z + threadIdx.z; k < np; k += blockDim.z * gridDim.z) {
             const real phi     = cell_center_phi_(k);
-            const real sin_phi = sin(phi);
-            const real cos_phi = cos(phi);
 
             for (int j = blockIdx.y * blockDim.y + threadIdx.y; j < nt; j += blockDim.y * gridDim.y) {
                 const real theta     = cell_center_theta_(j);
-                const real sin_theta = sin(theta);
-                const real cos_theta = cos(theta);
-
-                const real dir_x = sin_theta * cos_phi;
-                const real dir_y = sin_theta * sin_phi;
-                const real dir_z = cos_theta;
 
                 for (int i = blockIdx.x * blockDim.x + threadIdx.x; i < nr; i += blockDim.x * gridDim.x) {
                     const real r = cell_center_r_(i);
 
-                    const real dx = r * dir_x - center_of_mass.x;
-                    const real dy = r * dir_y - center_of_mass.y;
-                    const real dz = r * dir_z - center_of_mass.z;
+                    using rrgsim::mesh::sph::coord_spherical_to_rect;
+                    using rrgsim::mesh::detail::monopole_grav;
 
-                    const real dist2 = dx * dx + dy * dy + dz * dz;
-                    const size_t idx = sph_index_(i, j, k);
-
-                    potential[idx] = (dist2 > 1.E-15)
-                        ? (-total_mass / sqrt(dist2))
-                        : static_cast<real>(0);
+                    potential[sph_index_(i, j, k)] = monopole_grav(
+                        coord_spherical_to_rect(make_real3(r, theta, phi)),
+                        center_of_mass,
+                        total_mass,
+                        rrgsim::mesh::sph::calc_r_min_()
+                    );
                 }
             }
         }

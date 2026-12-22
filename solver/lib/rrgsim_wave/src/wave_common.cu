@@ -76,7 +76,6 @@ void WaveSolver::setup_boundary_params() const {
             : BoundaryType::MonopoleDirichlet;
         p.mass = monopole_boundary->total_mass;
         p.center_of_mass = monopole_boundary->center_of_mass;
-        p.r_min = real(0.5) * mesh_helper->calc_min_dr();
         RR::CUDA::CuCopyToSymbol(p, bc_params_, RR::CUDA::ToDevice);
     }
     else if (auto periodic_boundary = std::get_if<PeriodicBoundaryParams>(&params.boundary_params); periodic_boundary) {

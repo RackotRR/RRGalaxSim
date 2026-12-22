@@ -322,9 +322,10 @@ void check_grav_by_center_of_mass(
         );
 
         real r = rrgsim::common::distance(cell_center, center_of_mass);
-        real grav = -total_mass / std::abs(r);
+        real grav = -total_mass / std::max(std::abs(r), fix.mesh_helper->calc_min_r());
         real grid_grav = fix.grid->grav[index];
-        CONFIRM_TRUE(is_close(grav, grid_grav));
+        bool close = is_close(grav, grid_grav);
+        CONFIRM_TRUE(close);
     }
 }
 

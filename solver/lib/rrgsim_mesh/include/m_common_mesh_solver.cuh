@@ -1,6 +1,7 @@
 #pragma once
 #include <co_particles_context.cuh>
 #include <co_grid_context.cuh>
+#include <co_device_utils.cuh>
 
 namespace rrgsim::mesh {
     using common::sGridContext_;
@@ -101,6 +102,20 @@ namespace rrgsim::mesh {
             const int* __restrict__ maxPBC,
             const int numCells
         );
+
+        /// @param r_min Обрезка сингулярности -GM/max(r, r_min)
+        inline __host__ __device__
+        real monopole_grav(
+            const real3& p,
+            const real3& center_of_mass,
+            real total_mass,
+            real r_min
+        )
+        {
+            const real dist = rrgsim::common::distance(center_of_mass, p);
+            const real r = fmax(dist, r_min);
+            return -rrgsim::common::G * total_mass / r;
+        }
 
     } // namespace detail
 

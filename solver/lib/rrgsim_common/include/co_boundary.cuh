@@ -18,9 +18,6 @@ struct BoundaryParams {
     real mass;
     real3 center_of_mass;
 
-    /// @brief Защита от r -> 0 (центр масс вне области или у границы)
-    real r_min;
-
     /// @brief Средняя плотность (для Periodic) — заполняется на хосте
     real rho_mean;
 

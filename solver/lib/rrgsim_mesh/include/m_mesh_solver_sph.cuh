@@ -111,6 +111,7 @@ namespace rrgsim::mesh::sph {
             real* cell_rho
         );
 
+        /// @param center_of_mass Координата центра масс в декартовых осях
         __global__ void calc_grav_by_center_of_mass_spherical_(
             real* __restrict__ potential,
             real3 center_of_mass,

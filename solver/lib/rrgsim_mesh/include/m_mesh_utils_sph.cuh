@@ -4,6 +4,8 @@
 #include <co_device_structs.cuh>
 
 namespace rrgsim::mesh::sph {
+    using rrgsim::common::SphGridInfo;
+    using rrgsim::common::sph_grid_info_;
 
     inline __host__ __device__
     real normalize_two_pi(
@@ -61,7 +63,7 @@ namespace rrgsim::mesh::sph {
     inline __host__ __device__
     real3 coord_spherical_to_uniform(
         const real3& sph,
-        const rrgsim::common::SphGridInfo& sph_grid_info
+        const SphGridInfo& sph_grid_info
     )
     {
         const auto& [r, theta, phi] = sph;
@@ -85,7 +87,7 @@ namespace rrgsim::mesh::sph {
     }
     inline __device__
     real3 coord_spherical_to_uniform_(const real3& sph) {
-        return coord_spherical_to_uniform(sph, rrgsim::common::sph_grid_info_);
+        return coord_spherical_to_uniform(sph, sph_grid_info_);
     }
 
     // координата ребра ячейки по r (ближе к центру)
@@ -111,14 +113,14 @@ namespace rrgsim::mesh::sph {
     }
     inline __device__
     real cell_center_r_(int i) {
-        return cell_center_r(i, rrgsim::common::sph_grid_info_);
+        return cell_center_r(i, sph_grid_info_);
     }
 
     // координата ребра ячейки по theta (ближе к северу)
     inline __host__ __device__
     real cell_j_to_theta(
         real j,
-        const rrgsim::common::SphGridInfo& sph_grid_info
+        const SphGridInfo& sph_grid_info
     )
     {
         const real x = j / static_cast<real>(sph_grid_info.nt);
@@ -127,7 +129,7 @@ namespace rrgsim::mesh::sph {
     inline __host__ __device__
     real cell_center_theta(
         int j,
-        const rrgsim::common::SphGridInfo& sph_grid_info
+        const SphGridInfo& sph_grid_info
     ) {
         // x = (j + 1/2) / Nt
         // theta = pi/2 + arcsin(2*x - 1)
@@ -135,7 +137,7 @@ namespace rrgsim::mesh::sph {
     }
     inline __device__
     real cell_center_theta_(int j) {
-        return cell_center_theta(j, rrgsim::common::sph_grid_info_);
+        return cell_center_theta(j, sph_grid_info_);
     }
 
 
@@ -160,22 +162,35 @@ namespace rrgsim::mesh::sph {
     }
     inline __device__
     real cell_center_phi_(int k) {
-        return cell_center_phi(k, rrgsim::common::sph_grid_info_);
+        return cell_center_phi(k, sph_grid_info_);
     }
 
     inline __host__ __device__
-    size_t sph_index(int i, int j, int k, const rrgsim::common::SphGridInfo& sph_grid_info) {
+    real3 cell_center(int i, int j, int k, const SphGridInfo& gi) {
+        return make_real3(
+            cell_center_r(i, gi),
+            cell_center_theta(j, gi),
+            cell_center_phi(k, gi)
+        );
+    }
+    inline __device__
+    real3 cell_center_(int i, int j, int k) {
+        return cell_center(i, j, k, sph_grid_info_);
+    }
+
+    inline __host__ __device__
+    size_t sph_index(int i, int j, int k, const SphGridInfo& sph_grid_info) {
         return (size_t)i
             +  (size_t)sph_grid_info.nr * (size_t)j
             +  (size_t)sph_grid_info.nr * sph_grid_info.nt * (size_t)k;
     }
     inline __device__
     size_t sph_index_(int i, int j, int k) {
-        return sph_index(i, j, k, rrgsim::common::sph_grid_info_);
+        return sph_index(i, j, k, sph_grid_info_);
     }
 
     inline __host__ __device__
-    int3 sph_index_to_ijk(size_t index, const rrgsim::common::SphGridInfo& sph_grid_info) {
+    int3 sph_index_to_ijk(size_t index, const SphGridInfo& sph_grid_info) {
         int i = static_cast<int>(index % sph_grid_info.nr);
         int j = static_cast<int>((index / sph_grid_info.nr) % sph_grid_info.nt);
         int k = static_cast<int>(index / (sph_grid_info.nr * sph_grid_info.nt));
@@ -183,7 +198,7 @@ namespace rrgsim::mesh::sph {
     }
 
     inline __host__ __device__
-    real sph_cell_volume(int ri, const rrgsim::common::SphGridInfo& sph_grid_info) {
+    real sph_cell_volume(int ri, const SphGridInfo& sph_grid_info) {
         using rrgsim::common::cube;
 
         const real x_in  = (real)ri       / (real)sph_grid_info.nr;
@@ -198,7 +213,17 @@ namespace rrgsim::mesh::sph {
 
     inline __device__
     real sph_cell_volume_(int ri) {
-        return sph_cell_volume(ri, rrgsim::common::sph_grid_info_);
+        return sph_cell_volume(ri, sph_grid_info_);
+    }
+
+    // Обрезка сингулярности для потенциала
+    inline __host__ __device__
+    real calc_r_min(const SphGridInfo& gi) {
+        return cell_center_r(0, gi);
+    }
+    inline __device__
+    real calc_r_min_() {
+        return calc_r_min(sph_grid_info_);
     }
 
 } // namespace rrgsim::mesh::sph

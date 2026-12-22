@@ -2,6 +2,7 @@
 #include <co_device_utils.cuh>
 #include <co_device_structs.cuh>
 #include <m_mesh_utils.cuh>
+#include <m_mesh_solver_rect.cuh>
 #include <spdlog/spdlog.h>
 
 namespace rrgsim::wave::rect {
@@ -12,10 +13,7 @@ namespace rrgsim::wave::rect {
     using rrgsim::common::BoundaryParams;
     using rrgsim::common::BoundaryType;
     using rrgsim::mesh::rect::rect_index_;
-
-__device__ __forceinline__ real coord(int i) {
-    return rect_grid_info_.domain_min + i * rect_grid_info_.dx;
-}
+    using rrgsim::mesh::rect::cell_center_x_;
 
 __device__ __forceinline__ int wrap(int i, int n) {
     return (i < 0) ? i + n : ((i >= n) ? i - n : i);
@@ -31,18 +29,18 @@ __device__ __forceinline__ real layer_diss(real x) {
 }
 
 /// Асимптотический (монопольный) потенциал
-__device__ __forceinline__ real monopole_phi(real3 p) {
-    const real G = 1.;
-    const real dist = distance(bc_params_.center_of_mass, p);
-    const real r  = fmax(dist, bc_params_.r_min);
-    return -G * bc_params_.mass / r;
+__device__ __forceinline__ real monopole_phi(int i, int j, int k) {
+    return rrgsim::mesh::detail::monopole_grav(
+        rrgsim::mesh::rect::cell_center_(i, j, k),
+        bc_params_.center_of_mass,
+        bc_params_.mass,
+        rrgsim::mesh::rect::calc_r_min_()
+    );
 }
 
 /// Отклонение от асимптотики psi = phi - phi_mono в узле (i,j,k)
 __device__ __forceinline__ real psi_at(const real* __restrict__ phi, int i, int j, int k) {
-    return phi[rect_index_(i, j, k)] - monopole_phi(
-        make_real3(coord(i), coord(j), coord(k))
-    );
+    return phi[rect_index_(i, j, k)] - monopole_phi(i, j, k);
 }
 
 /// Upwind-производная по одной оси вдоль направления распространения n_comp.
@@ -80,12 +78,19 @@ __device__ real radiative_boundary(const real* __restrict__ phi, int ix, int iy,
     const real C  = wave_params_.wave_speed;
     const real DT = wave_params_.dt;
 
-    const real x = coord(ix), y = coord(iy), z = coord(iz);
-    const real rx = x - bc_params_.center_of_mass.x;
-    const real ry = y - bc_params_.center_of_mass.y;
-    const real rz = z - bc_params_.center_of_mass.z;
-    const real r  = fmax(sqrt(rx * rx + ry * ry + rz * rz), bc_params_.r_min);
-    const real nx = rx / r, ny = ry / r, nz = rz / r;
+    using rrgsim::common::norm;
+    const real3 xyz = rrgsim::mesh::rect::cell_center_(ix, iy, iz);
+
+    const real3 r_vec = make_real3(
+        xyz.x - bc_params_.center_of_mass.x,
+        xyz.y - bc_params_.center_of_mass.y,
+        xyz.z - bc_params_.center_of_mass.z
+    );
+    const real r  = fmax(norm(r_vec), rrgsim::mesh::rect::calc_r_min_());
+
+    const real nx = r_vec.x / r;
+    const real ny = r_vec.y / r;
+    const real nz = r_vec.z / r;
 
     const real psi0 = psi_at(phi, ix, iy, iz);
 
@@ -97,7 +102,7 @@ __device__ real radiative_boundary(const real* __restrict__ phi, int ix, int iy,
         + upwind_axis(phi, psi0, nz, ix, iy, iz, 2);
 
     const real psi_new = psi0 - C * DT * (dpsi_dr + psi0 / r);
-    return psi_new + monopole_phi(make_real3(x, y, z));
+    return psi_new + monopole_phi(ix, iy, iz);
 }
 
 __global__ void wave_diss_iteration_rect_(
@@ -129,7 +134,7 @@ __global__ void wave_diss_iteration_rect_(
         real v;
         switch (BT) {
         case BoundaryType::MonopoleDirichlet:
-            v = monopole_phi(make_real3(coord(ix), coord(iy), coord(iz)));
+            v = monopole_phi(ix, iy, iz);
             break;
         case BoundaryType::MonopoleRadiative:
             v = radiative_boundary(phi, ix, iy, iz);
@@ -144,7 +149,7 @@ __global__ void wave_diss_iteration_rect_(
     }
 
     // ---------- Источник ----------
-    const real G = 1.;
+    using rrgsim::common::G;
     real rho = cell_rho[rect_index_(ix, iy, iz)];
     if (periodic) rho -= bc_params_.rho_mean;   // иначе нет установления
     const real f = 4 * PI * G * rho;
@@ -152,9 +157,9 @@ __global__ void wave_diss_iteration_rect_(
     // ---------- Диссипация ----------
     real diss = DISS_BASE;
     if (!periodic || bc_params_.periodic_keep_layer) {
-        diss += layer_diss(coord(ix));
-        diss += layer_diss(coord(iy));
-        diss += layer_diss(coord(iz));
+        diss += layer_diss(cell_center_x_(ix));
+        diss += layer_diss(cell_center_x_(iy));
+        diss += layer_diss(cell_center_x_(iz));
     }
 
     // ---------- Коэффициенты схемы ----------
@@ -189,33 +194,6 @@ __global__ void wave_diss_iteration_rect_(
         + f * K_F;
 }
 
-__global__ void fill_in_initial_grav_(
-    real* grav,
-    real3 mass_center,
-    real mass_value
-)
-{
-	const int NX = rect_grid_info_.nx;
-	const real DX = rect_grid_info_.dx;
-
-    int ix = threadIdx.x + blockIdx.x * blockDim.x;
-    int iy = threadIdx.y + blockIdx.y * blockDim.y;
-    int iz = threadIdx.z + blockIdx.z * blockDim.z;
-    if (ix >= NX || iy >= NX || iz >= NX) return;
-
-    real3 pos = make_real3(
-        rect_grid_info_.domain_min + ix * DX,
-        rect_grid_info_.domain_min + iy * DX,
-        rect_grid_info_.domain_min + iz * DX
-    );
-
-    const real G = 1.;
-    const real softening = 0.01;
-
-    grav[rect_index_(ix, iy, iz)] = -G * mass_value / (rrgsim::common::distance(pos, mass_center) + softening);
-}
-
-
 WaveRectSolver::WaveRectSolver(Params params)
     : WaveSolver{ std::move(params) }
 {
@@ -237,7 +215,7 @@ void WaveRectSolver::fill_in_initial_grav(
 ) const {
     spdlog::debug("fill_in_initial_grav");
 
-    RR::CUDA::CuCall(fill_in_initial_grav_, blocks_per_grid, threads_per_block) (
+    RR::CUDA::CuCall(rrgsim::mesh::rect::detail::calc_grav_by_center_of_mass_, blocks_per_grid, threads_per_block) (
         grid_->grav_curr_,
         initial_grav_params.mass_center,
         initial_grav_params.mass_value

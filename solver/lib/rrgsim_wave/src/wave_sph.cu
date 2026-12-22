@@ -3,6 +3,7 @@
 #include <co_device_utils.cuh>
 #include <co_device_structs.cuh>
 #include <m_mesh_utils.cuh>
+#include <m_mesh_solver_sph.cuh>
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
@@ -19,6 +20,7 @@ using rrgsim::mesh::sph::cell_center_r_;
 using rrgsim::mesh::sph::cell_center_theta_;
 using rrgsim::mesh::sph::cell_center_phi_;
 using rrgsim::mesh::sph::sph_index_;
+using rrgsim::mesh::sph::coord_spherical_to_rect;
 
 // Начало поглощающего слоя по r (доля от radius_max).
 // TODO: вынести в WaveParams, сейчас аналога sim_l для сферы нет.
@@ -36,19 +38,14 @@ __device__ __forceinline__ real theta_face(int j) {
     return HALF_PI + asin(s);
 }
 
-/// Декартова позиция центра ячейки (для монополя / центра масс)
-__device__ __forceinline__ real3 cell_cartesian(real r, real th, real ph) {
-    real st, ct, sp, cp;
-    sincos(th, &st, &ct);
-    sincos(ph, &sp, &cp);
-    return make_real3(r * st * cp, r * st * sp, r * ct);
-}
-
-__device__ __forceinline__ real monopole_phi_sph_(real3 p) {
-    const real G = 1.;
-    const real dist = distance(bc_params_.center_of_mass, p);
-    const real r = fmax(dist, bc_params_.r_min);
-    return -G * bc_params_.mass / r;
+/// @param p Координата в декартовой системе
+__device__ __forceinline__ real monopole_phi_(const real3& p) {
+    return rrgsim::mesh::detail::monopole_grav(
+        p,
+        bc_params_.center_of_mass,
+        bc_params_.mass,
+        rrgsim::mesh::sph::calc_r_min_()
+    );
 }
 
 // Δμ между двумя углами без потери точности: cos(a) - cos(b)
@@ -112,11 +109,11 @@ __device__ real outer_boundary(
     const real th   = cell_center_theta_(j);
     const real ph   = cell_center_phi_(k);
     const real r    = m.rc[i];
-    const real3 p   = cell_cartesian(r, th, ph);
+    const real3 p   = coord_spherical_to_rect(make_real3(r, th, ph));
 
     switch (bt) {
     case BoundaryType::MonopoleDirichlet:
-        return monopole_phi(p);
+        return monopole_phi_(p);
 
     case BoundaryType::MonopoleRadiative: {
         // d_t psi + c (d_r psi + psi / r) = 0, upwind по r (волна идёт наружу).
@@ -127,13 +124,13 @@ __device__ real outer_boundary(
         (void)NT; (void)NP;
         const size_t id0 = sph_index_(i,     j, k);
         const size_t id1 = sph_index_(i - 1, j, k);
-        const real3 pm   = cell_cartesian(m.rc[i - 1], th, ph);
-        const real psi0  = phi[id0] - monopole_phi(p);
-        const real psim  = phi[id1] - monopole_phi(pm);
+        const real3 pm   = coord_spherical_to_rect(make_real3(m.rc[i - 1], th, ph));
+        const real psi0  = phi[id0] - monopole_phi_(p);
+        const real psim  = phi[id1] - monopole_phi_(pm);
         const real dpsi  = (psi0 - psim) * m.inv_dc[i];
         const real psin  = psi0 - wave_params_.wave_speed * wave_params_.dt
                                 * (dpsi + psi0 / r);
-        return psin + monopole_phi(p);
+        return psin + monopole_phi_(p);
     }
     case BoundaryType::ZeroDirichlet:
     case BoundaryType::Periodic:   // для r и theta периодичность не определена
@@ -175,7 +172,7 @@ __global__ void wave_diss_iteration_sph_(
     }
 
     // Источник
-    const real G = 1.;
+    using rrgsim::common::G;
     const real f = 4 * PI * G * cell_rho[id];
 
     // Диссипация: база + радиальный квадратичный слой
@@ -207,21 +204,6 @@ __global__ void wave_diss_iteration_sph_(
     phi_new[id] = ( 2 * c0
                   + C * C * DT * DT * (lap - f)
                   - (1 - Q) * phi_old[id] ) / W;
-}
-
-__global__ void fill_in_initial_grav_sph_(real* grav, real3 mc, real mass)
-{
-    const int i = threadIdx.x + blockIdx.x * blockDim.x;
-    const int j = threadIdx.y + blockIdx.y * blockDim.y;
-    const int k = threadIdx.z + blockIdx.z * blockDim.z;
-    if (i >= sph_grid_info_.nr || j >= sph_grid_info_.nt || k >= sph_grid_info_.np) return;
-
-    const real3 pos = cell_cartesian(
-        cell_center_r_(i),
-        cell_center_theta_(j),
-        cell_center_phi_(k)
-    );
-    grav[sph_index_(i, j, k)] = monopole_phi_sph_(pos);
 }
 
 // -----------------------------------------------------------------------------
@@ -304,7 +286,7 @@ void WaveSphSolver::fill_in_initial_grav(
 ) const {
     spdlog::debug("WaveSphSolver::fill_in_initial_grav");
 
-    RR::CUDA::CuCall(fill_in_initial_grav_sph_, blocks_per_grid, threads_per_block)(
+    RR::CUDA::CuCall(rrgsim::mesh::sph::detail::calc_grav_by_center_of_mass_spherical_, blocks_per_grid, threads_per_block)(
         grid_->grav_curr_,
         initial_grav_params.mass_center,
         initial_grav_params.mass_value

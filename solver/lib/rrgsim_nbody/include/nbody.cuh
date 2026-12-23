@@ -47,6 +47,10 @@ namespace rrgsim::nbody {
     real3 calc_mass_center(
         const sParticlesContext_ context_
     );
+    void shift_by_mass_center(
+        sParticlesContext_ context_,
+        const real3& mass_center
+    );
 
     void find_max_acc_vel(
         sParticlesContext_ context_,

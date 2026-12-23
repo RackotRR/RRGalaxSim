@@ -15,15 +15,18 @@ void WaveSolver::solve(
 
     SteadyStateChecker steady_state_checker{
         params.wave_params.tolerance,
-        params.wave_params.steady_hold_steps
+        params.wave_params.steady_hold_steps,
+        params
     };
 
     auto print_iteration = [&](int iter) {
-        double rel_diff = steady_state_checker.calc_max_diff(
+        auto diff = steady_state_checker.measure(
+            grid_->residual_,
             grid_->grav_curr_,
-            grid_->grav_prev_
+            grid_->grav_prev_,
+            grid_->rho_
         );
-        spdlog::debug("wave_diss_iteration step: {} / {} (rel diff: {})", iter, max_iterations, rel_diff);
+        spdlog::debug("wave_diss_iteration step: {} / {} (diff: {}, rate: {})", iter, max_iterations, diff.residual, diff.rate);
     };
 
     bool converged = false;
@@ -39,13 +42,15 @@ void WaveSolver::solve(
 
         // остановка по критерию установления
         if (iter && iter % params.wave_params.steady_check_step == 0) {
-            double rel_diff = steady_state_checker.calc_max_diff(
+            auto diff = steady_state_checker.measure(
+                grid_->residual_,
                 grid_->grav_curr_,
-                grid_->grav_prev_
+                grid_->grav_prev_,
+                grid_->rho_
             );
-            spdlog::trace("wave_diss_iteration check convergence: {} (rel diff: {})", iter, rel_diff);
+            spdlog::trace("wave_diss_iteration check convergence: {} (diff: {}, rate: {})", iter, diff.residual, diff.rate);
 
-            converged = steady_state_checker.check(rel_diff);
+            converged = steady_state_checker.check(diff);
             if (converged) {
                 spdlog::debug("solve_wave_equation: steady_check stopped at {} step", iter);
                 break;

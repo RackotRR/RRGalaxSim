@@ -100,7 +100,7 @@ void MeshProjectionSolver::init_context(
     };
 
     if (false == mb_over.has_value()) {
-        this->init(grid_);
+        this->init_solver(grid_->info);
     }
 
     if (nullptr == grid_->particles_cell_info_) {
@@ -116,6 +116,11 @@ void MeshProjectionSolver::init_context(
     if (nullptr == grid_->particles_in_block_) {
         spdlog::trace("init particles_in_block_[{}]", over().num_cell_blocks);
         grid_->particles_in_block_ = CuDarray<int>(over().num_cell_blocks);
+        spdlog::trace("allocated: {}", CuDarray<real>::get_total_allocated_mb());
+    }
+    if (nullptr == grid_->residual_) {
+        spdlog::trace("init residual_[{}]", over().num_cells);
+        grid_->residual_ = CuDarray<real>(over().num_cells);
         spdlog::trace("allocated: {}", CuDarray<real>::get_total_allocated_mb());
     }
 

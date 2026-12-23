@@ -37,10 +37,14 @@ namespace rrgsim::mesh::rect {
             sParticlesContext_ particles_
         ) override;
 
-    protected:
-        void init(
-            const sGridContext_ grid_
+        void calc_volumes(
+            RR::CUDA::CuDarray<real>& volumes
         ) override;
+
+        void init_solver(
+            const rrgsim::common::GridInfoVariant& gi
+        ) override;
+    protected:
 
         void assign_particles_to_cells(
             const rrgsim::common::OverInfo& over,
@@ -57,8 +61,11 @@ namespace rrgsim::mesh::rect {
     private:
 
         const RectGridInfo& grid_info(
-            const sGridContext_& grid_
+            const rrgsim::common::GridInfoVariant& gi
         );
+
+        dim3 blocks3D;
+        dim3 threads3D;
 
     };
 
@@ -119,6 +126,10 @@ namespace rrgsim::mesh::rect {
             real3 center_of_mass,
             real total_mass
         );
+
+        /// @brief Ядро расчёта объёмов прямоугольной сетки
+        /// @note Вызывать на 3D сетке потоков
+        __global__ void calc_volumes_(real* volumes);
 
     } // namespace detail
 

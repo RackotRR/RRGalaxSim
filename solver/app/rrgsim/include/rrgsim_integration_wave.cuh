@@ -5,6 +5,7 @@
 #include <wave.cuh>
 #include <co_sim_params.h>
 #include <co_info_structs.h>
+#include <spdlog/spdlog.h>
 
 namespace rrgsim::integration {
 
@@ -41,26 +42,34 @@ class WaveIntegrationSolver : public IntegrationSolver {
     }
 
     void precalc() override {
+        real3 center_of_mass = rrgsim::nbody::calc_mass_center(particles_context_);
+        this->total_shift_by_center_of_mass = center_of_mass;
+        rrgsim::nbody::shift_by_mass_center(
+            particles_context_,
+            center_of_mass
+        );
+
+        const real3 mass_center = make_real3(0, 0, 0);
+        const real total_mass = 1.; // TODO: считать
+
         // масса
         mesh_solver->convert_particles_to_grid(particles_context_, grid_context_);
+        // гравитационный потенциал в начале
+        mesh_solver->calc_grav_by_center_of_mass(grid_context_, mass_center, total_mass);
+        RR::CUDA::CuCopyFromTo(
+            grid_context_->grav_curr_,
+            grid_context_->grav_prev_,
+            RR::CUDA::DeviceToDevice
+        );
 
-        // real3 mass_center = rrgsim::nbody::calc_mass_center(particles_context_);
-        // rrgsim::wave::set_boundary_monopole(
-        //     1.,
-        //     mass_center,
-        //     false,
-        //     grid_info.dx
-        // );
-
-
-        wave::PeriodicBoundaryParams periodic_boundary;
-        periodic_boundary.keep_extra_dissipative_layer = false;
-        periodic_boundary.total_mass = 1.;
+        wave::MonopoleBoundaryParams monopole_boundary;
+        monopole_boundary.center_of_mass = mass_center;
+        monopole_boundary.total_mass = total_mass;
+        monopole_boundary.is_radiative = false;
 
         wave::Params params;
-        params.boundary_params = periodic_boundary;
+        params.boundary_params = monopole_boundary;
         params.grid_info = grid_context_->info;
-        params.mb_initial_grav_params = tl::nullopt;
         params.wave_params = wave_params;
 
         wave_solver = wave::make_wave_solver(params);
@@ -90,8 +99,24 @@ class WaveIntegrationSolver : public IntegrationSolver {
 
     void calc_step() override {
         rrgsim::nbody::predict_step(particles_context_, sim_params);
+        real3 center_of_mass = rrgsim::nbody::calc_mass_center(particles_context_);
+        // сохраняем общее смещение сетки для восстановления позиций частиц в исходной системе координат
+        this->total_shift_by_center_of_mass.x += center_of_mass.x;
+        this->total_shift_by_center_of_mass.y += center_of_mass.y;
+        this->total_shift_by_center_of_mass.z += center_of_mass.z;
+        rrgsim::nbody::shift_by_mass_center(
+            particles_context_,
+            center_of_mass
+        );
+        spdlog::info(
+            "total shift by center of mass: ({:.10f}, {:.10f}, {:.10f})",
+            this->total_shift_by_center_of_mass.x,
+            this->total_shift_by_center_of_mass.y,
+            this->total_shift_by_center_of_mass.z
+        );
 
         mesh_solver->convert_particles_to_grid(particles_context_, grid_context_);
+
         wave_solver->solve(grid_context_, wave_params.iterations);
         mesh_solver->calc_acceleration_field(grid_context_);
 
@@ -115,6 +140,8 @@ private:
 
     rrgsim::mesh::sMeshSolver mesh_solver;
     rrgsim::wave::sWaveSolver wave_solver;
+
+    real3 total_shift_by_center_of_mass;
 };
 
 } // namespace rrgsim::integration

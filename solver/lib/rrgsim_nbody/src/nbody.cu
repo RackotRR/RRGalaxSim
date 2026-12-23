@@ -15,6 +15,8 @@ using rrgsim::common::particles_info_;
 using rrgsim::common::cube;
 using rrgsim::common::dot;
 
+namespace detail {
+
 /// @brief Расчёт ускорения с учётом того, что количество частиц кратно размеру блока
 __global__ void acceleration_kernel_blocked_(
 	real3* acc,
@@ -180,116 +182,6 @@ __global__ void correct_step_(
 	);
 }
 
-void predict_step(
-    sParticlesContext_ context_,
-    const SimParams& sim_params
-)
-{
-    spdlog::debug("NBody::predict_step (t={})", context_->time);
-
-    auto over = OverInfo::calc(0, context_->info.ntotal);
-    RR::CUDA::CuCall(predict_step_, over.particles, over.blocks) (
-        context_->acc_,
-        context_->vel_,
-        context_->pos_,
-        context_->vel_predicted_,
-        sim_params.dt_dynamics
-    );
-}
-
-void nbody_acceleration(
-    sParticlesContext_ context_
-)
-{
-    spdlog::debug("NBody::acceleration (t={})", context_->time);
-
-    auto over = OverInfo::calc(0, context_->info.ntotal);
-    RR::CUDA::CuCall(acceleration_kernel_blocked_, over.particles, over.blocks) (
-        context_->acc_,
-        context_->pos_,
-        context_->mass_,
-        context_->soft2_
-    );
-}
-
-void nbody_grav(
-    sParticlesContext_ context_
-)
-{
-    spdlog::debug("NBody::grav (t={})", context_->time);
-
-    auto over = OverInfo::calc(0, context_->info.ntotal);
-    RR::CUDA::CuCall(grav_kernel_blocked_, over.particles, over.blocks) (
-        context_->grav_,
-        context_->pos_,
-        context_->mass_,
-        context_->soft2_
-    );
-}
-
-void correct_step(
-    sParticlesContext_ context_,
-    const SimParams& sim_params
-)
-{
-    spdlog::debug("NBody::correct_step (t={})", context_->time);
-
-    auto over = OverInfo::calc(0, context_->info.ntotal);
-    RR::CUDA::CuCall(correct_step_, over.particles, over.blocks) (
-        context_->acc_,
-        context_->vel_,
-        context_->vel_predicted_,
-        sim_params.dt_dynamics
-    );
-}
-
-ConservationInfo calc_conservation(
-    sParticlesContext context
-)
-{
-    spdlog::debug("NBody::conservation");
-    const auto& pos = context->pos;
-    const auto& vel = context->vel;
-    const auto& mass = context->mass;
-    const auto& grav = context->grav;
-    if (vel.size() != mass.size()) {
-        throw std::runtime_error("Conservation calculation error: velocity and mass arrays size mismatch");
-    }
-    const size_t N = vel.size();
-
-    ConservationInfo info;
-    info.momentum = real3(0., 0., 0.);
-    info.angular = real3(0., 0., 0.);
-    info.Ek = 0;
-    info.Ep = 0;
-
-    for (size_t i = 0; i < N; ++i) {
-        const real x = pos[i].x;
-        const real y = pos[i].y;
-        const real z = pos[i].z;
-        const real m = mass[i];
-        const real vx = vel[i].x;
-        const real vy = vel[i].y;
-        const real vz = vel[i].z;
-
-        info.momentum.x += m * vx;
-        info.momentum.y += m * vy;
-        info.momentum.z += m * vz;
-
-        info.angular.x += m * (vz * y - vy * z);
-        info.angular.y += m * (vx * z - vz * x);
-        info.angular.z += m * (vy * x - vx * y);
-
-        info.Ek += m * (vx * vx + vy * vy + vz * vz);
-        info.Ep += m * grav[i];
-    }
-
-    info.Ek *= 0.5;
-    info.Ep *= 0.5;
-    info.time = context->time;
-    return info;
-}
-
 /// @brief Ядро для расчета центра масс (первый проход - суммирование)
 __global__ void compute_center_of_mass_kernel(
     const real3* __restrict__ positions,
@@ -395,47 +287,17 @@ __global__ void finalize_center_of_mass_kernel(
     }
 }
 
-real3 calc_mass_center(
-	const sParticlesContext_ context_
+__global__ void shift_by_center_of_mass_(
+    real3* pos,
+    real3 center_of_mass
 )
 {
-	spdlog::debug("calc_mass_center");
+    unsigned int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= particles_info_.ntotal) return;
 
-	auto over = OverInfo::calc(0, context_->info.ntotal);
-
-	RR::CUDA::CuDarray<real3> d_partial_sums(over.num_particle_blocks);
-	RR::CUDA::CuDarray<real> d_partial_mass_sums(over.num_particle_blocks);
-	RR::CUDA::CuDarray<real3> d_center_of_mass_sums(1);
-	RR::CUDA::CuDarray<real> d_total_mass(1);
-
-	// Размер разделяемой памяти
-	size_t shared_mem_size = BLOCK_SIZE * (sizeof(real) + sizeof(real3));
-
-	// Первый проход
-	RR::CUDA::CuCall(compute_center_of_mass_kernel, over.num_particle_blocks, BLOCK_SIZE, shared_mem_size) (
-		context_->pos_,
-		context_->mass_,
-		d_partial_sums,
-		d_partial_mass_sums,
-		over.num_particles
-	);
-
-	// Финальный проход
-	RR::CUDA::CuCall(finalize_center_of_mass_kernel, 1, BLOCK_SIZE, shared_mem_size) (
-		d_partial_sums,
-		d_partial_mass_sums,
-		over.num_particle_blocks,
-		d_center_of_mass_sums,
-		d_total_mass
-	);
-
-	RR::CUDA::CuDeviceSync();
-
-	auto center_of_mass = d_center_of_mass_sums.to_vector();
-	auto total_mass = d_total_mass.to_vector();
-	spdlog::trace("\t total_mass: {}", total_mass.front());
-	spdlog::trace("\t center_of_mass: ({}, {}, {})", center_of_mass.front().x, center_of_mass.front().y, center_of_mass.front().z);
-	return center_of_mass.front();
+    pos[idx].x -= center_of_mass.x;
+    pos[idx].y -= center_of_mass.y;
+    pos[idx].z -= center_of_mass.z;
 }
 
 __device__ double atomicMaxDoubleUniversal(double* address, double val)
@@ -501,6 +363,181 @@ __global__ void calcNorm3(
 }
 
 
+} // detail
+
+
+void predict_step(
+    sParticlesContext_ context_,
+    const SimParams& sim_params
+)
+{
+    spdlog::debug("NBody::predict_step (t={})", context_->time);
+
+    auto over = OverInfo::calc(0, context_->info.ntotal);
+    RR::CUDA::CuCall(detail::predict_step_, over.particles, over.blocks) (
+        context_->acc_,
+        context_->vel_,
+        context_->pos_,
+        context_->vel_predicted_,
+        sim_params.dt_dynamics
+    );
+}
+
+void nbody_acceleration(
+    sParticlesContext_ context_
+)
+{
+    spdlog::debug("NBody::acceleration (t={})", context_->time);
+
+    auto over = OverInfo::calc(0, context_->info.ntotal);
+    RR::CUDA::CuCall(detail::acceleration_kernel_blocked_, over.particles, over.blocks) (
+        context_->acc_,
+        context_->pos_,
+        context_->mass_,
+        context_->soft2_
+    );
+}
+
+void nbody_grav(
+    sParticlesContext_ context_
+)
+{
+    spdlog::debug("NBody::grav (t={})", context_->time);
+
+    auto over = OverInfo::calc(0, context_->info.ntotal);
+    RR::CUDA::CuCall(detail::grav_kernel_blocked_, over.particles, over.blocks) (
+        context_->grav_,
+        context_->pos_,
+        context_->mass_,
+        context_->soft2_
+    );
+}
+
+void correct_step(
+    sParticlesContext_ context_,
+    const SimParams& sim_params
+)
+{
+    spdlog::debug("NBody::correct_step (t={})", context_->time);
+
+    auto over = OverInfo::calc(0, context_->info.ntotal);
+    RR::CUDA::CuCall(detail::correct_step_, over.particles, over.blocks) (
+        context_->acc_,
+        context_->vel_,
+        context_->vel_predicted_,
+        sim_params.dt_dynamics
+    );
+}
+
+ConservationInfo calc_conservation(
+    sParticlesContext context
+)
+{
+    spdlog::debug("NBody::conservation");
+    const auto& pos = context->pos;
+    const auto& vel = context->vel;
+    const auto& mass = context->mass;
+    const auto& grav = context->grav;
+    if (vel.size() != mass.size()) {
+        throw std::runtime_error("Conservation calculation error: velocity and mass arrays size mismatch");
+    }
+    const size_t N = vel.size();
+
+    ConservationInfo info;
+    info.momentum = real3(0., 0., 0.);
+    info.angular = real3(0., 0., 0.);
+    info.Ek = 0;
+    info.Ep = 0;
+
+    for (size_t i = 0; i < N; ++i) {
+        const real x = pos[i].x;
+        const real y = pos[i].y;
+        const real z = pos[i].z;
+        const real m = mass[i];
+        const real vx = vel[i].x;
+        const real vy = vel[i].y;
+        const real vz = vel[i].z;
+
+        info.momentum.x += m * vx;
+        info.momentum.y += m * vy;
+        info.momentum.z += m * vz;
+
+        info.angular.x += m * (vz * y - vy * z);
+        info.angular.y += m * (vx * z - vz * x);
+        info.angular.z += m * (vy * x - vx * y);
+
+        info.Ek += m * (vx * vx + vy * vy + vz * vz);
+        info.Ep += m * grav[i];
+    }
+
+    info.Ek *= 0.5;
+    info.Ep *= 0.5;
+    info.time = context->time;
+    return info;
+}
+
+
+real3 calc_mass_center(
+	const sParticlesContext_ context_
+)
+{
+	spdlog::debug("calc_mass_center");
+
+	auto over = OverInfo::calc(0, context_->info.ntotal);
+
+	RR::CUDA::CuDarray<real3> d_partial_sums(over.num_particle_blocks);
+	RR::CUDA::CuDarray<real> d_partial_mass_sums(over.num_particle_blocks);
+	RR::CUDA::CuDarray<real3> d_center_of_mass_sums(1);
+	RR::CUDA::CuDarray<real> d_total_mass(1);
+
+	// Размер разделяемой памяти
+	size_t shared_mem_size = BLOCK_SIZE * (sizeof(real) + sizeof(real3));
+
+	// Первый проход
+	RR::CUDA::CuCall(detail::compute_center_of_mass_kernel, over.num_particle_blocks, BLOCK_SIZE, shared_mem_size) (
+		context_->pos_,
+		context_->mass_,
+		d_partial_sums,
+		d_partial_mass_sums,
+		over.num_particles
+	);
+
+	// Финальный проход
+	RR::CUDA::CuCall(detail::finalize_center_of_mass_kernel, 1, BLOCK_SIZE, shared_mem_size) (
+		d_partial_sums,
+		d_partial_mass_sums,
+		over.num_particle_blocks,
+		d_center_of_mass_sums,
+		d_total_mass
+	);
+
+	RR::CUDA::CuDeviceSync();
+
+	auto center_of_mass = d_center_of_mass_sums.to_vector();
+	auto total_mass = d_total_mass.to_vector();
+	spdlog::trace("\t total_mass: {}", total_mass.front());
+	spdlog::trace("\t center_of_mass: ({}, {}, {})", center_of_mass.front().x, center_of_mass.front().y, center_of_mass.front().z);
+	return center_of_mass.front();
+}
+void shift_by_mass_center(
+    sParticlesContext_ context_,
+    const real3& mass_center
+)
+{
+    spdlog::trace(
+        "shift_by_mass_center ({:.10f}, {:.10f}, {:.10f})",
+        mass_center.x,
+        mass_center.y,
+        mass_center.z
+    );
+
+    auto over = OverInfo::calc(0, context_->info.ntotal);
+    RR::CUDA::CuCall(detail::shift_by_center_of_mass_, over.particles, over.blocks) (
+        context_->pos_,
+        mass_center
+    );
+}
+
 void find_max_acc_vel(
     sParticlesContext_ context_,
     real* max_acc_norm,
@@ -517,11 +554,11 @@ void find_max_acc_vel(
         max_norm_.set_zero();
         *max_acc_norm = 0;
 
-        RR::CUDA::CuCall(calcNorm3, over.particles, over.blocks) (
+        RR::CUDA::CuCall(detail::calcNorm3, over.particles, over.blocks) (
             context_->acc_,
             norms_
         );
-        RR::CUDA::CuCall(findMaxKernel, over.particles, over.blocks) (
+        RR::CUDA::CuCall(detail::findMaxKernel, over.particles, over.blocks) (
             norms_,
             over.num_particles,
             max_norm_
@@ -534,11 +571,11 @@ void find_max_acc_vel(
         max_norm_.set_zero();
         *max_vel_norm = 0;
 
-        RR::CUDA::CuCall(calcNorm3, over.particles, over.blocks) (
+        RR::CUDA::CuCall(detail::calcNorm3, over.particles, over.blocks) (
             context_->vel_,
             norms_
         );
-        RR::CUDA::CuCall(findMaxKernel, over.particles, over.blocks) (
+        RR::CUDA::CuCall(detail::findMaxKernel, over.particles, over.blocks) (
             norms_,
             over.num_particles,
             max_norm_

@@ -71,7 +71,7 @@ struct TestSimulationFixture {
             pdata.vel.assign(pdata.pos.size(), real3{0, 0, 0});
         }
         if (pdata.soft2.empty()) {
-            const real s2 = rrgsim::common::sqr(mesh_helper->characteristic_cell_size() / 2);
+            const real s2 = rrgsim::common::sqr(mesh_helper->calc_min_r() / 2);
             pdata.soft2.assign(pdata.pos.size(), s2);
         }
 

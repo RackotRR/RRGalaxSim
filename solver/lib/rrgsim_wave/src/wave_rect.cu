@@ -107,6 +107,7 @@ __device__ real radiative_boundary(const real* __restrict__ phi, int ix, int iy,
 
 __global__ void wave_diss_iteration_rect_(
     real* __restrict__ phi_new,
+    real* __restrict__ residual,
     const real* __restrict__ phi,
     const real* __restrict__ phi_old,
     const real* __restrict__ cell_rho
@@ -123,6 +124,8 @@ __global__ void wave_diss_iteration_rect_(
     const int iy = threadIdx.y + blockIdx.y * blockDim.y;
     const int iz = threadIdx.z + blockIdx.z * blockDim.z;
     if (ix >= NX || iy >= NX || iz >= NX) return;
+
+    const size_t idx = rect_index_(ix, iy, iz);
 
     const bool periodic = (BT == BoundaryType::Periodic);
     const bool on_edge  = ix == 0 || ix == NX - 1
@@ -144,13 +147,14 @@ __global__ void wave_diss_iteration_rect_(
             v = 0.;
             break;
         }
-        phi_new[rect_index_(ix, iy, iz)] = v;
+        phi_new[idx] = v;
+        residual[idx] = 0.;
         return;
     }
 
     // ---------- Источник ----------
     using rrgsim::common::G;
-    real rho = cell_rho[rect_index_(ix, iy, iz)];
+    real rho = cell_rho[idx];
     if (periodic) rho -= bc_params_.rho_mean;   // иначе нет установления
     const real f = 4 * PI * G * rho;
 
@@ -182,16 +186,17 @@ __global__ void wave_diss_iteration_rect_(
         zm = wrap(zm, NX); zp = wrap(zp, NX);
     }
 
-    const real lap_sum =
+    const real lap =
           phi[rect_index_(xm, iy, iz)] + phi[rect_index_(xp, iy, iz)]
         + phi[rect_index_(ix, ym, iz)] + phi[rect_index_(ix, yp, iz)]
         + phi[rect_index_(ix, iy, zm)] + phi[rect_index_(ix, iy, zp)];
 
-    phi_new[rect_index_(ix, iy, iz)] =
-          lap_sum * K_MAIN
-        + phi[rect_index_(ix, iy, iz)] * K_ACTUAL
-        + phi_old[rect_index_(ix, iy, iz)] * K_OLD
+    phi_new[idx] =
+          lap * K_MAIN
+        + phi[idx] * K_ACTUAL
+        + phi_old[idx] * K_OLD
         + f * K_F;
+    residual[idx] = lap - f;
 }
 
 WaveRectSolver::WaveRectSolver(Params params)
@@ -246,7 +251,10 @@ void WaveRectSolver::setup(
 
 void WaveRectSolver::step(rrgsim::common::sGridContext_ grid_) {
     RR::CUDA::CuCall(wave_diss_iteration_rect_, blocks_per_grid, threads_per_block) (
+        // меняются
         grid_->grav_next_,
+        grid_->residual_,
+        // не меняются
         grid_->grav_curr_,
         grid_->grav_prev_,
         grid_->rho_

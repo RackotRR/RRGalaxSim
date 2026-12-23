@@ -8,12 +8,12 @@ namespace rrgsim::mesh::polar {
     class PolarMeshSolver : public MeshProjectionSolver {
     public:
         const PolarGridInfo& grid_info(
-            const sGridContext_& grid_
+            const rrgsim::common::GridInfoVariant& gi
         );
-    protected:
-        void init(
-            const sGridContext_ grid_
+        void init_solver(
+            const rrgsim::common::GridInfoVariant& gi
         ) override;
+    protected:
 
         void assign_particles_to_cells(
             const rrgsim::common::OverInfo& over,

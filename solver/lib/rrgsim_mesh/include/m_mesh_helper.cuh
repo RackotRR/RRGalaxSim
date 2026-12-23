@@ -36,8 +36,8 @@ namespace rrgsim::mesh {
         // минимальная радиальная координата для Ньютоновского потенциала
         virtual real calc_min_r() const = 0;
 
-        // характерный размер ячейки
-        virtual real characteristic_cell_size() const = 0;
+        // характерный размер области моделирования
+        virtual real characteristic_length() const = 0;
 
         // перевод позиции из системы конкретного MeshHelper в прямоугольную систему
         virtual real3 pos_to_rect(const real3& p) const = 0;
@@ -74,8 +74,8 @@ namespace rrgsim::mesh {
             return rrgsim::mesh::rect::calc_r_min(rect_info);
         }
 
-        real characteristic_cell_size() const override {
-            return rect_info.dx;
+        real characteristic_length() const override {
+            return rect_info.domain_max;
         }
 
         real3 pos_to_rect(const real3& p) const override {
@@ -123,9 +123,8 @@ namespace rrgsim::mesh {
             return rrgsim::mesh::sph::calc_r_min(sph_info);
         }
 
-        real characteristic_cell_size() const override {
-            const real dr_avg = static_cast<real>(sph_info.radius_max / sph_info.nr);
-            return dr_avg;
+        real characteristic_length() const override {
+            return sph_info.radius_max;
         }
 
         real3 pos_to_rect(const real3& p) const override {

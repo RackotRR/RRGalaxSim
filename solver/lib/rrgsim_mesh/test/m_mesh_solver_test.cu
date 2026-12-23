@@ -51,7 +51,7 @@ void check_particle_assignment(const GridInfoVariant& grid_info) {
         mesh_helper->cell_center(7, 8, 9)
     );
     for (int k = 0; k < 10; ++k) {
-        const real offset = static_cast<real>(0.01 * k) * mesh_helper->characteristic_cell_size();
+        const real offset = static_cast<real>(0.01 * k) * mesh_helper->calc_min_r();
         pdata.pos.push_back(real3{
             shared_cell_pos.x + offset, // x или r
             shared_cell_pos.y, // или theta

@@ -156,10 +156,10 @@ namespace rrgsim::mesh::polar {
 
 
 const PolarGridInfo& PolarMeshSolver::grid_info(
-    const sGridContext_& grid_
+    const rrgsim::common::GridInfoVariant& gi
 )
 {
-    if (auto polar_grid_info = std::get_if<rrgsim::common::PolarGridInfo>(&grid_->info); polar_grid_info) {
+    if (auto polar_grid_info = std::get_if<rrgsim::common::PolarGridInfo>(&gi); polar_grid_info) {
         return *polar_grid_info;
     }
     else {
@@ -167,12 +167,12 @@ const PolarGridInfo& PolarMeshSolver::grid_info(
     }
 }
 
-void PolarMeshSolver::init(
-    const sGridContext_ grid_
+void PolarMeshSolver::init_solver(
+    const rrgsim::common::GridInfoVariant& gi
 )
 {
     RR::CUDA::CuCopyToSymbol(
-        grid_info(grid_),
+        grid_info(gi),
         rrgsim::common::polar_grid_info_,
         RR::CUDA::ToDevice
     );

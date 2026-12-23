@@ -265,6 +265,22 @@ namespace detail {
         }
     }
 
+    __global__ void calc_volumes_(real* volumes) {
+
+        const int nr = sph_grid_info_.nr;
+        const int nt = sph_grid_info_.nt;
+        const int np = sph_grid_info_.np;
+
+        for (int k = blockIdx.z * blockDim.z + threadIdx.z; k < np; k += blockDim.z * gridDim.z) {
+            for (int j = blockIdx.y * blockDim.y + threadIdx.y; j < nt; j += blockDim.y * gridDim.y) {
+                for (int i = blockIdx.x * blockDim.x + threadIdx.x; i < nr; i += blockDim.x * gridDim.x) {
+                    volumes[sph_index_(i, j, k)] = sph_cell_volume_(i);
+                }
+            }
+        }
+
+    }
+
     __device__ SphAccelerationData calc_acceleration_field(
         int3 ijk,
         const real* cell_phi
@@ -420,15 +436,24 @@ namespace detail {
     }
 } // namespace detail
 
-void SphMeshSolver::init(
-    const sGridContext_ grid_
+void SphMeshSolver::init_solver(
+    const rrgsim::common::GridInfoVariant& gi
 )
 {
+    auto sph_info = grid_info(gi);
     RR::CUDA::CuCopyToSymbol(
-        grid_info(grid_),
+        sph_info,
         rrgsim::common::sph_grid_info_,
         RR::CUDA::ToDevice
     );
+
+    using rrgsim::common::BLOCK_SIZE_IN_3D;
+    this->threads3D = dim3{ BLOCK_SIZE_IN_3D, BLOCK_SIZE_IN_3D, BLOCK_SIZE_IN_3D };
+    this->blocks3D = dim3{
+        static_cast<unsigned>(OverInfo::split_into_blocks(sph_info.nr, BLOCK_SIZE_IN_3D)),
+        static_cast<unsigned>(OverInfo::split_into_blocks(sph_info.nt, BLOCK_SIZE_IN_3D)),
+        static_cast<unsigned>(OverInfo::split_into_blocks(sph_info.np, BLOCK_SIZE_IN_3D))
+    };
 }
 
 void SphMeshSolver::assign_particles_to_cells(
@@ -509,16 +534,8 @@ void SphMeshSolver::calc_acceleration_field(
     spdlog::info("calc_acceleration_field");
     RR::CUDA::CuDeviceSync();
 
-    using rrgsim::common::BLOCK_SIZE_IN_3D;
 
-    dim3 threads_per_block{ BLOCK_SIZE_IN_3D, BLOCK_SIZE_IN_3D, BLOCK_SIZE_IN_3D };
-    dim3 blocks_per_grid{
-        static_cast<unsigned>(OverInfo::split_into_blocks(grid_info(grid_).nr, BLOCK_SIZE_IN_3D)),
-        static_cast<unsigned>(OverInfo::split_into_blocks(grid_info(grid_).nt, BLOCK_SIZE_IN_3D)),
-        static_cast<unsigned>(OverInfo::split_into_blocks(grid_info(grid_).np, BLOCK_SIZE_IN_3D))
-    };
-
-    RR::CUDA::CuCall(detail::calc_acceleration_field_rect_, blocks_per_grid, threads_per_block) (
+    RR::CUDA::CuCall(detail::calc_acceleration_field_rect_, this->blocks3D, this->threads3D) (
         grid_->acc_,
         grid_->grav_curr_
     );
@@ -530,29 +547,29 @@ void SphMeshSolver::calc_grav_by_center_of_mass(
     real total_mass
 )
 {
-    using rrgsim::common::BLOCK_SIZE_IN_3D;
-    using rrgsim::common::OverInfo;
-
-    dim3 threads_per_block{ BLOCK_SIZE_IN_3D, BLOCK_SIZE_IN_3D, BLOCK_SIZE_IN_3D };
-    dim3 blocks_per_grid{
-        static_cast<unsigned>(OverInfo::split_into_blocks(grid_info(grid_).nr, BLOCK_SIZE_IN_3D)),
-        static_cast<unsigned>(OverInfo::split_into_blocks(grid_info(grid_).nt, BLOCK_SIZE_IN_3D)),
-        static_cast<unsigned>(OverInfo::split_into_blocks(grid_info(grid_).np, BLOCK_SIZE_IN_3D))
-    };
     grid_->grav_curr_.set_zero();
-    RR::CUDA::CuCall(detail::calc_grav_by_center_of_mass_spherical_, blocks_per_grid, threads_per_block) (
+    RR::CUDA::CuCall(detail::calc_grav_by_center_of_mass_spherical_, this->blocks3D, this->threads3D) (
         grid_->grav_curr_,
         center_of_mass,
         total_mass
     );
 }
 
-const rrgsim::common::SphGridInfo&
-SphMeshSolver::grid_info(
-    const rrgsim::common::sGridContext_& grid_
+void SphMeshSolver::calc_volumes(
+    RR::CUDA::CuDarray<real>& volumes
 )
 {
-    if (auto sph_grid_info = std::get_if<rrgsim::common::SphGridInfo>(&grid_->info); sph_grid_info) {
+    RR::CUDA::CuCall(detail::calc_volumes_, this->blocks3D, this->threads3D) (
+        volumes
+    );
+}
+
+const rrgsim::common::SphGridInfo&
+SphMeshSolver::grid_info(
+    const rrgsim::common::GridInfoVariant& gi
+)
+{
+    if (auto sph_grid_info = std::get_if<rrgsim::common::SphGridInfo>(&gi); sph_grid_info) {
         return *sph_grid_info;
     }
     else {

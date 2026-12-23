@@ -26,10 +26,16 @@ namespace rrgsim::mesh {
     // Солвер для проекции на сетку
     class MeshProjectionSolver {
     public:
+        // Инициализация контекста сетки
         void init_context(
             sGridContext_ grid_,
             const rrgsim::common::ParticlesInfo& particles_info
         );
+
+        // Инициализация полей солвера
+        virtual void init_solver(
+            const rrgsim::common::GridInfoVariant& gi
+        ) = 0;
 
         void convert_particles_to_grid(
             const sParticlesData_ particles_,
@@ -37,10 +43,6 @@ namespace rrgsim::mesh {
         );
 
     protected:
-        virtual void init(
-            const sGridContext_ grid_
-        ) = 0;
-
         virtual void assign_particles_to_cells(
             const rrgsim::common::OverInfo& over,
             const sParticlesData_ particles_,
@@ -85,6 +87,10 @@ namespace rrgsim::mesh {
         virtual void project_grid_grav_on_particles(
             const sGridContext_ grid_context_,
             sParticlesContext_ particles_context_
+        ) = 0;
+
+        virtual void calc_volumes(
+            RR::CUDA::CuDarray<real>& volumes
         ) = 0;
     };
 

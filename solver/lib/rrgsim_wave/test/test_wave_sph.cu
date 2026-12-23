@@ -18,6 +18,8 @@ using rrgsim::common::SphGridInfo;
 using rrgsim::wave::Params;
 
 using rrgsim::common::get_grid_size;
+using rrgsim::mesh::sph::cell_i_to_r;
+using rrgsim::mesh::sph::cell_j_to_theta;
 using rrgsim::mesh::sph::cell_center_r;
 using rrgsim::mesh::sph::cell_center_theta;
 using rrgsim::mesh::sph::cell_center_phi;
@@ -69,15 +71,6 @@ inline Params make_params(const SphGridInfo& g,
     b.is_radiative = false;
     p.boundary_params = b;
     return p;
-}
-
-// --- Хостовая геометрия (независимая реализация, эталон) ---
-inline real r_face_h(int i, const SphGridInfo& g) {
-    return g.radius_max * std::pow(real(i) / g.nr, g.proj_r_degree);
-}
-inline real th_face_h(int j, const SphGridInfo& g) {
-    real s = std::fmin(std::fmax(2.0 * j / g.nt - 1.0, -1.0), 1.0);
-    return PI / 2 + std::asin(s);
 }
 
 inline bool close(real a, real b, real rtol, real atol = 0.0) {
@@ -146,7 +139,7 @@ TEST("Metric: radial face areas match analytic formula") {
     auto m = s.host_metric();
 
     for (int i = 1; i < g.nr; ++i) {
-        real rlo = r_face_h(i, g), rhi = r_face_h(i + 1, g);
+        real rlo = cell_i_to_r(i, g), rhi = cell_i_to_r(i + 1, g);
         real vh  = (rhi*rhi*rhi - rlo*rlo*rlo) / 3.0;
         real dc  = m.rc[i] - m.rc[i - 1];
         CONFIRM_TRUE(close(m.ar_m[i], rlo*rlo / (dc * vh), 1e-10));
@@ -176,7 +169,7 @@ TEST("Metric: theta mesh is uniform in mu = cos(theta)") {
     // Δμ_j = cos(θ_j) - cos(θ_{j+1}) должна быть = 2/NT для всех j
     auto g = make_grid(4, 32, 8);
     for (int j = 0; j < g.nt; ++j) {
-        double dmu = std::cos(th_face_h(j, g)) - std::cos(th_face_h(j + 1, g));
+        double dmu = std::cos(cell_j_to_theta(j, g)) - std::cos(cell_j_to_theta(j + 1, g));
         CONFIRM_TRUE(close(dmu, 2.0 / g.nt, 1e-12));
     }
 }
@@ -186,7 +179,7 @@ TEST("Metric: Laplacian coefficients reproduce total solid angle & volume") {
     auto g = make_grid(24, 12, 16, 1.5, 1.7);
     double V = 0;
     for (int i = 0; i < g.nr; ++i) {
-        double rlo = r_face_h(i, g), rhi = r_face_h(i + 1, g);
+        double rlo = cell_i_to_r(i, g), rhi = cell_i_to_r(i + 1, g);
         V += (rhi*rhi*rhi - rlo*rlo*rlo) / 3.0;
     }
     V *= 2.0 /*Σ Δμ*/ * TWO_PI /*Σ Δφ*/;

@@ -49,8 +49,10 @@ namespace rrgsim::processor {
         using rrgsim::common::BLOCK_SIZE_IN_3D;
         using rrgsim::common::OverInfo;
 
+        auto polar_info = grid_info(grid_->info);
+
         // считаем среднюю поверхностную плотность по r
-        auto over = OverInfo::calc(grid_info(grid_).nr, 0);
+        auto over = OverInfo::calc(polar_info.nr, 0);
         RR::CUDA::CuCall(detail::calc_avg_surface_density_, over.num_cells, over.blocks) (
             grid_->rho_,
             proj_->r_avg_surface_density_
@@ -59,8 +61,8 @@ namespace rrgsim::processor {
         // считаем отклонение от средней поверхностной плотности для данного радиуса
         dim3 threads_per_block{ BLOCK_SIZE_IN_3D, BLOCK_SIZE_IN_3D, BLOCK_SIZE_IN_3D };
         dim3 blocks_per_grid{
-            static_cast<unsigned>(OverInfo::split_into_blocks(grid_info(grid_).nr, BLOCK_SIZE_IN_3D)),
-            static_cast<unsigned>(OverInfo::split_into_blocks(grid_info(grid_).np, BLOCK_SIZE_IN_3D))
+            static_cast<unsigned>(OverInfo::split_into_blocks(polar_info.nr, BLOCK_SIZE_IN_3D)),
+            static_cast<unsigned>(OverInfo::split_into_blocks(polar_info.np, BLOCK_SIZE_IN_3D))
         };
         RR::CUDA::CuCall(detail::calc_surface_density_diff_, blocks_per_grid, threads_per_block) (
             grid_->rho_,

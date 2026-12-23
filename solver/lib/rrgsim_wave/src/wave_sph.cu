@@ -16,6 +16,8 @@ using rrgsim::common::wave_params_;
 using rrgsim::common::bc_params_;
 using rrgsim::common::BoundaryType;
 using rrgsim::common::distance;
+using rrgsim::mesh::sph::cell_i_to_r_;
+using rrgsim::mesh::sph::cell_j_to_theta_;
 using rrgsim::mesh::sph::cell_center_r_;
 using rrgsim::mesh::sph::cell_center_theta_;
 using rrgsim::mesh::sph::cell_center_phi_;
@@ -25,18 +27,6 @@ using rrgsim::mesh::sph::coord_spherical_to_rect;
 // Начало поглощающего слоя по r (доля от radius_max).
 // TODO: вынести в WaveParams, сейчас аналога sim_l для сферы нет.
 constexpr real SPONGE_R_FRAC = 0.8;
-
-// ------------------------------------------------------------------
-// Грани ячеек (центры берём из ваших cell_center_*_)
-// ------------------------------------------------------------------
-__device__ __forceinline__ real r_face(int i) {
-    return sph_grid_info_.radius_max
-         * pow(real(i) / sph_grid_info_.nr, sph_grid_info_.proj_r_degree);
-}
-__device__ __forceinline__ real theta_face(int j) {
-    const real s = fmin(fmax(real(2) * j / sph_grid_info_.nt - 1, real(-1)), real(1));
-    return HALF_PI + asin(s);
-}
 
 /// @param p Координата в декартовой системе
 __device__ __forceinline__ real monopole_phi_(const real3& p) {
@@ -63,7 +53,8 @@ __global__ void build_sph_metric_(SphMetric_ m) {
 
     if (n < NR) {
         const int i = n;
-        const real rlo = r_face(i), rhi = r_face(i + 1);
+        const real rlo = cell_i_to_r_(i);
+        const real rhi = cell_i_to_r_(i + 1);
         const real vh  = (rhi * rhi * rhi - rlo * rlo * rlo) / 3;   // \hat V
         const real rc  = cell_center_r_(i);
         m.rc[i]    = rc;
@@ -76,7 +67,8 @@ __global__ void build_sph_metric_(SphMetric_ m) {
     }
     if (n < NT) {
         const int j = n;
-        const real tlo = theta_face(j), thi = theta_face(j + 1);
+        const real tlo = cell_j_to_theta_(j);
+        const real thi = cell_j_to_theta_(j + 1);
         const real tc  = cell_center_theta_(j);
         const real dmu = dmu_between(tlo, thi);
 
@@ -144,6 +136,7 @@ __device__ real outer_boundary(
 // ------------------------------------------------------------------
 __global__ void wave_diss_iteration_sph_(
     real* __restrict__ phi_new,
+    real* __restrict__ residual,
     const real* __restrict__ phi,
     const real* __restrict__ phi_old,
     const real* __restrict__ cell_rho,
@@ -168,6 +161,7 @@ __global__ void wave_diss_iteration_sph_(
     // По phi: периодичность.
     if (i == NR - 1) {
         phi_new[id] = outer_boundary(phi, m, i, j, k, bc_params_.type);
+        residual[id] = real(0);
         return;
     }
 
@@ -204,6 +198,7 @@ __global__ void wave_diss_iteration_sph_(
     phi_new[id] = ( 2 * c0
                   + C * C * DT * DT * (lap - f)
                   - (1 - Q) * phi_old[id] ) / W;
+    residual[id] = lap - f;
 }
 
 // -----------------------------------------------------------------------------
@@ -325,7 +320,10 @@ void WaveSphSolver::setup(rrgsim::common::sGridContext_ grid_) {
 
 void WaveSphSolver::step(rrgsim::common::sGridContext_ grid_) {
     RR::CUDA::CuCall(wave_diss_iteration_sph_, blocks_per_grid, threads_per_block)(
+        // меняются:
         grid_->grav_next_,
+        grid_->residual_,
+        // не меняются:
         grid_->grav_curr_,
         grid_->grav_prev_,
         grid_->rho_,

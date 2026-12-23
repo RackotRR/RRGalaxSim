@@ -102,6 +102,10 @@ namespace rrgsim::mesh::sph {
         const real x = i / static_cast<real>(grid_info.nr);
         return grid_info.radius_max * pow(x, grid_info.proj_r_degree);
     }
+    inline __device__
+    real cell_i_to_r_(real i) {
+        return cell_i_to_r(i, sph_grid_info_);
+    }
     // координата центра ячейки по r (центр по x, по r не является центром из-за сгущения)
     template<typename GridInfoType>
     __host__ __device__
@@ -124,7 +128,13 @@ namespace rrgsim::mesh::sph {
     )
     {
         const real x = j / static_cast<real>(sph_grid_info.nt);
-        return 0.5 * PI + asin(2 * x - 1);
+        return HALF_PI + asin(
+            rrgsim::common::clamp(2 * x - 1, -1., 1.)
+        );
+    }
+    inline __device__
+    real cell_j_to_theta_(real j) {
+        return cell_j_to_theta(j, sph_grid_info_);
     }
     inline __host__ __device__
     real cell_center_theta(

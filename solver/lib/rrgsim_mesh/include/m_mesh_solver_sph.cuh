@@ -9,7 +9,7 @@ namespace rrgsim::mesh::sph {
     public:
 
         const SphGridInfo& grid_info(
-            const sGridContext_& grid_
+            const rrgsim::common::GridInfoVariant& gi
         );
 
         void project_particles_acceleration_on_grid(
@@ -42,10 +42,14 @@ namespace rrgsim::mesh::sph {
             sParticlesContext_ particles_context_
         ) override;
 
-    protected:
-        void init(
-            const sGridContext_ grid_
+        void calc_volumes(
+            RR::CUDA::CuDarray<real>& volumes
         ) override;
+
+        void init_solver(
+            const rrgsim::common::GridInfoVariant& gi
+        ) override;
+    protected:
 
         void assign_particles_to_cells(
             const rrgsim::common::OverInfo& over,
@@ -58,6 +62,10 @@ namespace rrgsim::mesh::sph {
             const sParticlesData_ particles_,
             sGridContext_ grid_
         ) override;
+
+    private:
+        dim3 blocks3D;
+        dim3 threads3D;
     };
 
     namespace detail {
@@ -138,6 +146,10 @@ namespace rrgsim::mesh::sph {
             real3* __restrict__ cell_acc,
             const real* __restrict__ cell_phi
         );
+
+        /// @brief Ядро расчёта объёмов сферической сетки
+        /// @note Вызывать на 3D сетке потоков
+        __global__ void calc_volumes_(real* volumes);
 
     } // namespace detail
 

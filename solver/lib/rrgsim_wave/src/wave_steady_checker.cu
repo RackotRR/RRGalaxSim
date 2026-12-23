@@ -1,155 +1,135 @@
 #include "wave_steady_checker.cuh"
+#include <m_mesh_solver.cuh>
+#include <m_mesh_helper.cuh>
 #include <co_info_structs.h>
-#include <spdlog/spdlog.h>
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+#include <vector>
 
 namespace rrgsim::wave {
 
 using rrgsim::common::BLOCK_SIZE;
-using rrgsim::wave::detail::BitsType;
 
 namespace {
-    // val должен быть >= 0
-    __device__ __forceinline__ void atomic_max_non_neg(
-        BitsType* addr,
-        real val
-    )
-    {
-        BitsType bits;
 
-        if constexpr (std::is_same_v<real, float>) {
-            bits = __float_as_uint(val);
-        }
-        else {
-            bits = __double_as_longlong(val);
-        }
+enum : int { S_RES, S_RHO, S_DIFF, S_ABS, S_COUNT };
+static_assert(BLOCK_SIZE % 32 == 0 && BLOCK_SIZE <= 1024);
 
-        atomicMax(addr, bits);
+__device__ __forceinline__ double warp_sum(double v) {
+    for (int off = 16; off > 0; off >>= 1) {
+        v += __shfl_down_sync(0xffffffff, v, off);
     }
-
-    // ---------- Ядро редукции ----------
-    __global__ void reduce_step_error(
-        const real* __restrict__ u_new,
-        const real* __restrict__ u_old,
-        int N,
-        BitsType* maxdiff,
-        BitsType* maxabs
-    )
-    {
-        int i = blockIdx.x * BLOCK_SIZE + threadIdx.x;
-
-        real diff = real(0);
-        real absu = real(0);
-        if (i < N) {
-            real un = u_new[i];
-            real uo = u_old[i];
-            diff = fabs(un - uo);
-            absu = fabs(un);
-        }
-
-        // warp-редукция
-        for (int off = 16; off > 0; off >>= 1) {
-            diff = fmax(diff, __shfl_down_sync(0xffffffff, diff, off));
-            absu = fmax(absu, __shfl_down_sync(0xffffffff, absu, off));
-        }
-
-        __shared__ real s_diff[32];
-        __shared__ real s_absu[32];
-        int lane = threadIdx.x & 31;
-        int wid  = threadIdx.x >> 5;
-        if (lane == 0) {
-            s_diff[wid] = diff;
-            s_absu[wid] = absu;
-        }
-        __syncthreads();
-
-        constexpr int NWARPS = (BLOCK_SIZE + 31) / 32;
-        if (wid == 0) {
-            diff = (lane < NWARPS)
-                ? s_diff[lane]
-                : real(0);
-            absu = (lane < NWARPS)
-                ? s_absu[lane]
-                : real(0);
-
-            for (int off = 16; off > 0; off >>= 1) {
-                diff = fmax(diff, __shfl_down_sync(0xffffffff, diff, off));
-                absu = fmax(absu, __shfl_down_sync(0xffffffff, absu, off));
-            }
-
-            if (lane == 0) {
-                atomic_max_non_neg(maxdiff, diff);
-                atomic_max_non_neg(maxabs,  absu);
-            }
-        }
-    }
-} // namespace
-
-
-SteadyStateChecker::SteadyStateChecker(real tolerance, int hold)
-    : tol{ tolerance }
-    , hold_need{ hold }
-    , hold_count{ 0 }
-{
+    return v;  // корректно в lane 0
 }
 
-double SteadyStateChecker::calc_max_diff(
-    const RR::CUDA::CuDarray<real>& u_new_,
-    const RR::CUDA::CuDarray<real>& u_old_
-)
+__global__ void reduce_steady_sums(
+    const real* __restrict__ residual,
+    const real* __restrict__ u_new,
+    const real* __restrict__ u_old,
+    const real* __restrict__ rho,
+    const real* __restrict__ volumes,
+    size_t n_volumes, size_t N,
+    double* sums)
 {
-    int N = static_cast<int>(u_new_.size());
-    if (u_new_.size() != u_old_.size()) {
-        throw std::runtime_error("SteadyStateChecker: arrays size mismatch");
+    constexpr int NWARPS = BLOCK_SIZE / 32;
+    __shared__ double shared[S_COUNT][NWARPS];
+
+    const size_t n   = size_t(blockIdx.x) * BLOCK_SIZE + threadIdx.x;
+    const int    lane = threadIdx.x & 31;
+    const int    wid  = threadIdx.x >> 5;
+
+    double v[S_COUNT] = { 0., 0., 0., 0. };
+    if (n < N) {
+        const double w = volumes[n % n_volumes];
+        v[S_RES]  = w * fabs(double(residual[n]));
+        v[S_RHO]  = w * fabs(double(rho[n]));
+        v[S_DIFF] = w * fabs(double(u_new[n]) - double(u_old[n]));
+        v[S_ABS]  = w * fabs(double(u_new[n]));
     }
 
-    int blocks = rrgsim::common::OverInfo::split_into_blocks(N, BLOCK_SIZE);
+    for (int q = 0; q < S_COUNT; ++q) {
+        const double s = warp_sum(v[q]);
+        if (lane == 0) shared[q][wid] = s;
+    }
+    __syncthreads();
 
-    maxdiff_.set_zero();
-    maxabs_.set_zero();
+    if (wid == 0) {
+        for (int q = 0; q < S_COUNT; ++q) {
+            const double s = warp_sum(lane < NWARPS ? shared[q][lane] : 0.);
+            if (lane == 0) atomicAdd(&sums[q], s);
+        }
+    }
+}
 
-    RR::CUDA::CuCall(reduce_step_error, blocks, BLOCK_SIZE) (
-        u_new_,
-        u_old_,
-        N,
-        maxdiff_,
-        maxabs_
-    );
+// 0/0 -> 0, x/0 -> inf, NaN сохраняется
+double safe_ratio(double num, double den) {
+    if (den == 0.) {
+        return num == 0. ? 0. : std::numeric_limits<double>::infinity();
+    }
+    return num / den;
+}
 
+} // namespace
 
-    BitsType diff_bits = maxdiff_.to_mem();
-    BitsType abs_bits = maxabs_.to_mem();
+SteadyStateChecker::SteadyStateChecker(
+    real tolerance, int hold, const Params& p)
+    : tol{ tolerance }
+    , hold_need{ hold }
+    , sums_(S_COUNT)
+{
+    auto mesh_helper = rrgsim::mesh::make_mesh_helper(p.grid_info);
+    this->length_ = mesh_helper->characteristic_length();
+    this->rate_scale_ = this->length_ / (p.wave_params.wave_speed * p.wave_params.dt);
 
-    real diff = *reinterpret_cast<const real*>(&diff_bits);
-    real abs  = *reinterpret_cast<const real*>(&abs_bits);;
+    if (!(length_ > 0)) {
+        throw std::invalid_argument("SteadyStateChecker: bad length");
+    }
 
-    real err = diff / (abs + EPS);
+    auto mesh_solver = rrgsim::mesh::make_mesh_solver(p.grid_info);
+    mesh_solver->init_solver(p.grid_info);
+    volumes_ = RR::CUDA::CuDarray<real>(rrgsim::common::get_grid_size(p.grid_info));
+    mesh_solver->calc_volumes(volumes_);
+}
+
+SteadyError SteadyStateChecker::measure(
+    const RR::CUDA::CuDarray<real>& residual,
+    const RR::CUDA::CuDarray<real>& u_new,
+    const RR::CUDA::CuDarray<real>& u_old,
+    const RR::CUDA::CuDarray<real>& rho)
+{
+    const size_t N = u_new.size();
+    if (residual.size() != N || u_old.size() != N || rho.size() != N) {
+        throw std::runtime_error("SteadyStateChecker: arrays size mismatch");
+    }
+    if (N % volumes_.size() != 0) {
+        throw std::runtime_error("SteadyStateChecker: bad volumes period");
+    }
+
+    const int blocks = static_cast<int>((N + BLOCK_SIZE - 1) / BLOCK_SIZE);
+    const size_t n_volumes = volumes_.size();
+
+    sums_.set_zero();
+    RR::CUDA::CuCall(reduce_steady_sums, blocks, BLOCK_SIZE)(
+        residual, u_new, u_old, rho, volumes_, n_volumes, N, sums_);
+
+    const std::vector<double> s = sums_.to_vector();
+    const double G     = 1.;
+    const double scale = 4 * PI * G * s[S_RHO] + s[S_ABS] / (length_ * length_);
+
+    SteadyError err;
+    err.residual = safe_ratio(s[S_RES], scale);
+    err.rate     = rate_scale_ * safe_ratio(s[S_DIFF], s[S_ABS]);
     return err;
 }
 
-
-// true -> установление достигнуто
-bool SteadyStateChecker::check(
-    double err
-)
-{
-    if (err < tol) {
-        ++hold_count;
+bool SteadyStateChecker::check(const SteadyError& err) {
+    if (std::isnan(err.residual) || std::isnan(err.rate)) {
+        throw std::runtime_error("SteadyStateChecker: solution diverged (NaN)");
     }
-    else {
-        hold_count = 0;
-    }
-
+    const bool ok = err.residual < tol && err.rate < tol;
+    hold_count = ok ? hold_count + 1 : 0;
     return hold_count >= hold_need;
 }
-
-bool SteadyStateChecker::check(
-    const RR::CUDA::CuDarray<real>& u_new_,
-    const RR::CUDA::CuDarray<real>& u_old_
-)
-{
-    double err = calc_max_diff(u_new_, u_old_);
-    return check(err);
-}
-
 
 } // namespace rrgsim::wave

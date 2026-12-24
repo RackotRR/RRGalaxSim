@@ -32,6 +32,7 @@ void integrate(
                 grid_context = rrgsim::common::initialize_grid_context(grid_info);
                 grid_context_ = rrgsim::common::initialize_grid_context_(grid_info);
                 rrgsim::conservation::check_bounds(particles_context->pos, grid_info);
+                rrgsim::conservation::print_grid_structure(grid_info);
             }
         );
 

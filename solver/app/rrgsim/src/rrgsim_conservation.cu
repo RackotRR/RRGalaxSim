@@ -630,4 +630,99 @@ void print_mass_projection(
     }
 }
 
+void print_grid_structure(
+    const rrgsim::common::GridInfoVariant& gi
+)
+{
+    auto& handler = rrgsim::io::IOHandler::instance();
+    tl::optional<std::string> subdir = "grid_structure";
+
+    using rrgsim::common::RectGridInfo;
+    using rrgsim::common::SphGridInfo;
+    if (auto sph_grid = std::get_if<SphGridInfo>(&gi); sph_grid) {
+
+        for (int i = 0; i < sph_grid->nr; ++i) {
+            using rrgsim::mesh::sph::cell_center_r;
+
+            rrgsim::io::TagValue ir{ "i", static_cast<real>(i) };
+            rrgsim::io::TagValue rm{ "rm", rrgsim::mesh::sph::cell_i_to_r(i, *sph_grid) };
+            rrgsim::io::TagValue rc{ "rc", cell_center_r(i, *sph_grid) };
+            rrgsim::io::TagValue rp{ "rp", rrgsim::mesh::sph::cell_i_to_r(i + 1, *sph_grid) };
+            rrgsim::io::TagValue r_size{ "r_size", rp.value - rm.value };
+            rrgsim::io::TagValue cc_dist_l{
+                "cc_dist_l",
+                i > 0
+                    ? cell_center_r(i, *sph_grid) - cell_center_r(i - 1, *sph_grid)
+                    : 0.
+            };
+            rrgsim::io::TagValue cc_dist_r{
+                "cc_dist_r",
+                i < sph_grid->nr - 1
+                    ? cell_center_r(i + 1, *sph_grid) - cell_center_r(i, *sph_grid)
+                    : 0.
+            };
+            handler.append_table(
+                "grid_structure_r",
+                { ir, rm, rc, rp, r_size, cc_dist_l, cc_dist_r },
+                subdir
+            );
+        }
+
+
+        for (int i = 0; i < sph_grid->nt; ++i) {
+            using rrgsim::mesh::sph::cell_center_theta;
+
+            rrgsim::io::TagValue it{ "j", static_cast<real>(i) };
+            rrgsim::io::TagValue tm{ "tm", rrgsim::mesh::sph::cell_j_to_theta(i, *sph_grid) };
+            rrgsim::io::TagValue tc{ "tc", cell_center_theta(i, *sph_grid) };
+            rrgsim::io::TagValue tp{ "tp", rrgsim::mesh::sph::cell_j_to_theta(i + 1, *sph_grid) };
+            rrgsim::io::TagValue t_size{ "theta_size", tp.value - tm.value };
+            rrgsim::io::TagValue cc_dist_l{
+                "cc_dist_l",
+                i > 0
+                    ? cell_center_theta(i, *sph_grid) - cell_center_theta(i - 1, *sph_grid)
+                    : 0.
+            };
+            rrgsim::io::TagValue cc_dist_r{
+                "cc_dist_r",
+                i < sph_grid->nt - 1
+                    ? cell_center_theta(i + 1, *sph_grid) - cell_center_theta(i, *sph_grid)
+                    : 0.
+            };
+            handler.append_table(
+                "grid_structure_theta",
+                { it, tm, tc, tp, t_size, cc_dist_l, cc_dist_r },
+                subdir
+            );
+        }
+
+        for (int i = 0; i < sph_grid->np; ++i) {
+            using rrgsim::mesh::sph::cell_center_phi;
+
+            rrgsim::io::TagValue ip{ "k", static_cast<real>(i) };
+            rrgsim::io::TagValue pm{ "pm", rrgsim::mesh::sph::cell_k_to_phi(i, *sph_grid) };
+            rrgsim::io::TagValue pc{ "pc", cell_center_phi(i, *sph_grid) };
+            rrgsim::io::TagValue pp{ "pp", rrgsim::mesh::sph::cell_k_to_phi(i + 1, *sph_grid) };
+            rrgsim::io::TagValue p_size{ "phi_size", pp.value - pm.value };
+            rrgsim::io::TagValue cc_dist_l{
+                "cc_dist_l",
+                i > 0
+                    ? cell_center_phi(i, *sph_grid) - cell_center_phi(i - 1, *sph_grid)
+                    : 0.
+            };
+            rrgsim::io::TagValue cc_dist_r{
+                "cc_dist_r",
+                i < sph_grid->np - 1
+                    ? cell_center_phi(i + 1, *sph_grid) - cell_center_phi(i, *sph_grid)
+                    : 0.
+            };
+            handler.append_table(
+                "grid_structure_phi",
+                { ip, pm, pc, pp, p_size, cc_dist_l, cc_dist_r },
+                subdir
+            );
+        }
+    }
+}
+
 } // namespace rrgsim::conservation

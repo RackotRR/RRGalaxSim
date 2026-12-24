@@ -42,4 +42,8 @@ void print_mass_projection(
     rrgsim::common::sGridContext grid_context
 );
 
+void print_grid_structure(
+    const rrgsim::common::GridInfoVariant& gi
+);
+
 } // namespace rrgsim::conservation

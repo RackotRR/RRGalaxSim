@@ -494,6 +494,17 @@ void print_grav_projection_sph(
 
     tl::optional<std::string> subdir = "grav_grid";
 
+    for (int i = sph_info.nr - 1; i >= 0; --i) {
+        rrgsim::io::TagValue r{ "r", -rrgsim::mesh::sph::cell_center_r(i, sph_info) };
+        rrgsim::io::TagValue gx{ "gx", grid->grav[at(i, sph_info.nt / 2, sph_info.np / 2)] };
+        rrgsim::io::TagValue gy{ "gy", grid->grav[at(i, sph_info.nt / 2, sph_info.np * 3 / 4)] };
+        rrgsim::io::TagValue gz{ "gz_", grid->grav[at(i, sph_info.nt - 1, sph_info.np / 2)] };
+        handler.append_table(
+            fmt::format("grav_axis_center_{:.10f}", grid->time),
+            { r, gx, gy, gz },
+            subdir
+        );
+    }
     for (size_t i = 0; i < sph_info.nr; ++i) {
         rrgsim::io::TagValue r{ "r", rrgsim::mesh::sph::cell_center_r(i, sph_info) };
         rrgsim::io::TagValue gx{ "gx", grid->grav[at(i, sph_info.nt / 2, 0)] };

@@ -482,10 +482,10 @@ namespace MereTDD {
     template<typename T>
     class SetupAndTeardown : public T {
     public:
-        SetupAndTeardown<T>() {
+        SetupAndTeardown() {
             T::setup();
         }
-        ~SetupAndTeardown<T>() {
+        ~SetupAndTeardown() {
             T::teardown();
         }
     };

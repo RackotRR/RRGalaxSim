@@ -1,5 +1,15 @@
+#define _CRT_SECURE_NO_WARNINGS
+
 #include <cstdio>
 #include "io_ini_galaxy_data.h"
+
+#define STRINGIFY_IMPL(x) #x
+#define STRINGIFY(x) STRINGIFY_IMPL(x)
+
+#define FIELD_WIDTH 200
+
+// Строка формата: "%200[^\n]"
+#define FMT_SCAN_LINE "%" STRINGIFY(FIELD_WIDTH) "[^\n]"
 
 namespace rrgsim::io {
 
@@ -9,8 +19,7 @@ parse_khrapov_start_galaxies(
     GalaxyInputFormat input_format
 )
 {
-    static constexpr unsigned TEMP_SIZE = 260u;
-	char temp[TEMP_SIZE];
+	char temp[FIELD_WIDTH + 1];
 
     std::string path_str = path.string();
     if (!fs::exists(path) || !fs::is_regular_file(path)) {
@@ -23,12 +32,12 @@ parse_khrapov_start_galaxies(
     }
 
     unsigned M_glx = 0;
-	fscanf_s(outf, "%u%[^\n]", &M_glx, temp, TEMP_SIZE);
+	fscanf(outf, "%u" FMT_SCAN_LINE, &M_glx, temp);
 
     KhrapovStartGalaxies galaxies(static_cast<size_t>(M_glx));
     for (auto& galaxy : galaxies) {
         unsigned k_glx = 0;
-		fscanf_s(outf, "%u%[^\n]", &k_glx, temp, TEMP_SIZE);
+		fscanf(outf, "%u" FMT_SCAN_LINE, &k_glx, temp);
 
 #ifdef USE_FP32
 #define SPEC_READ_REAL "%f"
@@ -47,9 +56,9 @@ parse_khrapov_start_galaxies(
             s.name = COMPONENT_STAR;
             dm.name = COMPONENT_DARK_MATTER;
 
-            fscanf_s(outf, "%d,%d%[^\n]", &s.N, &dm.N, temp, TEMP_SIZE);
-            fscanf_s(outf, SPEC_READ_REAL "," SPEC_READ_REAL "%[^\n]", &s.mass, &dm.mass,   temp, TEMP_SIZE);
-            fscanf_s(outf, SPEC_READ_REAL "," SPEC_READ_REAL "%[^\n]", &s.eps,  &dm.eps,    temp, TEMP_SIZE);
+            fscanf(outf, "%d,%d" FMT_SCAN_LINE, &s.N, &dm.N, temp);
+            fscanf(outf, SPEC_READ_REAL "," SPEC_READ_REAL FMT_SCAN_LINE, &s.mass, &dm.mass,   temp);
+            fscanf(outf, SPEC_READ_REAL "," SPEC_READ_REAL FMT_SCAN_LINE, &s.eps,  &dm.eps,    temp);
         } break;
 
         case GalaxyInputFormat::Khrapov_SPH_SGDM: {
@@ -63,20 +72,20 @@ parse_khrapov_start_galaxies(
             g.name = COMPONENT_GAS;
             dm.name = COMPONENT_DARK_MATTER;
 
-            fscanf_s(
+            fscanf(
                 outf, "%d,%d,%d%[^\n]",
                 &s.N, &g.N, &dm.N,
-                temp, TEMP_SIZE
+                temp
             );
-            fscanf_s(
-                outf, SPEC_READ_REAL "," SPEC_READ_REAL "," SPEC_READ_REAL "%[^\n]",
+            fscanf(
+                outf, SPEC_READ_REAL "," SPEC_READ_REAL "," SPEC_READ_REAL FMT_SCAN_LINE,
                 &s.mass, &g.mass, &dm.mass,
-                temp, TEMP_SIZE
+                temp
             );
-            fscanf_s(
-                outf, SPEC_READ_REAL "," SPEC_READ_REAL "," SPEC_READ_REAL "%[^\n]",
+            fscanf(
+                outf, SPEC_READ_REAL "," SPEC_READ_REAL "," SPEC_READ_REAL FMT_SCAN_LINE,
                 &s.eps, &g.eps, &dm.eps,
-                temp, TEMP_SIZE
+                temp
             );
 
         } break;

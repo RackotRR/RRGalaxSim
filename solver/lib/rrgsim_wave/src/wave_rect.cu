@@ -196,7 +196,7 @@ __global__ void wave_diss_iteration_rect_(
         + phi[idx] * K_ACTUAL
         + phi_old[idx] * K_OLD
         + f * K_F;
-    residual[idx] = lap - f;
+    residual[idx] = (lap - 6 * phi[idx]) / (DX * DX) - f;
 }
 
 WaveRectSolver::WaveRectSolver(Params params)

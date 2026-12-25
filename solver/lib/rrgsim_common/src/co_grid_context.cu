@@ -54,6 +54,7 @@ initialize_grid_context_(
     context_->grav_curr_ = CuDarray<real>(N);
     context_->grav_next_ = CuDarray<real>(N);
     context_->acc_ = CuDarray<real3>(N);
+    context_->residual_ = CuDarray<real>(N);
 
     context_->info = grid_info;
 

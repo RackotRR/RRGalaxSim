@@ -2,9 +2,38 @@
 #include "wave_steady_checker.cuh"
 #include <spdlog/spdlog.h>
 #include <m_mesh_helper.cuh>
+
 #include <m_print.cuh>
+#include <io_handler.h>
+#include <fmt/format.h>
 
 namespace rrgsim::wave {
+
+static void print_wave_convergence(
+    int iter,
+    real time,
+    rrgsim::wave::SteadyError err
+)
+{
+    io::IOHandler::instance().append_table(
+        fmt::format("wave_convergence_{:.10f}", time),
+        {
+            rrgsim::io::TagValue{
+                "iter",
+                static_cast<real>(iter)
+            },
+            rrgsim::io::TagValue{
+                "residual",
+                err.residual
+            },
+            rrgsim::io::TagValue{
+                "rate",
+                err.rate
+            }
+        },
+        "wave_convergence"
+    );
+}
 
 void WaveSolver::solve_initial(
     rrgsim::common::sGridContext_ grid_
@@ -45,6 +74,8 @@ void WaveSolver::solve(
 
     bool converged = false;
 	for (int iter = 0; iter < max_iterations; ++iter) {
+        grid_->iter = iter;
+
         this->step(grid_);
 
 		swap(grid_->grav_prev_, grid_->grav_curr_);
@@ -60,6 +91,7 @@ void WaveSolver::solve(
             );
             spdlog::debug("wave iteration step: {} (diff: {}, rate: {})", iter, diff.residual, diff.rate);
 
+            print_wave_convergence(iter, grid_->time, diff);
             if (print_iteration) {
                 print_iteration(grid_);
             }

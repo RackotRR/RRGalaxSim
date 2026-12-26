@@ -62,7 +62,7 @@ void print_acc_projection_rect(
 
     tl::optional<std::string> subdir = "a_grid";
     for (size_t xi = 0; xi < rect_info.nx; ++xi) {
-        TagValue x{ "x", rect_info.domain_min + rect_info.dx * xi };
+        TagValue x{ "x", rrgsim::mesh::rect::cell_center_x(xi, rect_info) };
 
         size_t i = rrgsim::mesh::rect::rect_index(
             xi,
@@ -153,7 +153,7 @@ void print_grav_projection_rect(
     };
 
     for (size_t i = 0; i < NX; ++i) {
-        TagValue r{ "r", rect_info.domain_min + rect_info.dx * i };
+        TagValue r{ "r", rrgsim::mesh::rect::cell_center_x(i, rect_info) };
         TagValue gx{ "gx", grid->grav[at(i, NX / 2, NX / 2)] };
         TagValue gy{ "gy", grid->grav[at(NX / 2, i, NX / 2)] };
         TagValue gz{ "gz", grid->grav[at(NX / 2, NX / 2, i)] };
@@ -225,7 +225,7 @@ void print_mass_projection_rect(
 
     tl::optional<std::string> subdir = "rho_grid";
     for (size_t i = 0; i < NX; ++i) {
-        TagValue r{ "r", rect_info.domain_min + rect_info.dx * i };
+        TagValue r{ "r", rrgsim::mesh::rect::cell_center_x(i, rect_info) };
         TagValue mx{ "rhox", grid->rho[at(i, NX / 2, NX / 2)] };
         TagValue my{ "rhoy", grid->rho[at(NX / 2, i, NX / 2)] };
         TagValue mz{ "rhoz", grid->rho[at(NX / 2, NX / 2, i)] };

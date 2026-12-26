@@ -81,8 +81,6 @@ void integrate(
     while (time < params.sim_params.time_max) {
         timer_iterations.start();
 
-        solver->calc_step();
-
         ++iteration;
         time += params.sim_params.dt_dynamics;
         particles_context_->time = time;
@@ -92,6 +90,8 @@ void integrate(
             grid_context_->time = time;
             grid_context_->iter = iteration;
         }
+
+        solver->calc_step();
 
         if (time >= next_save) {
             spdlog::info("Simulation time: {:.5f} / {:.5f} (iter: {})", time, params.sim_params.time_max, iteration);

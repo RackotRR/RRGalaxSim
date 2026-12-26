@@ -115,8 +115,8 @@ namespace rrgsim::mesh {
         }
 
         real calc_cell_volume(size_t index) const override {
-            int i = index % sph_info.nr;
-            return rrgsim::mesh::sph::sph_cell_volume(i, sph_info);
+            auto [i, j, k] = cell_index_to_ijk(index);
+            return rrgsim::mesh::sph::sph_cell_volume(i, j, sph_info);
         }
 
         real calc_min_r() const override {

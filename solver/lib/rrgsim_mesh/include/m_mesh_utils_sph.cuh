@@ -208,22 +208,22 @@ namespace rrgsim::mesh::sph {
     }
 
     inline __host__ __device__
-    real sph_cell_volume(int ri, const SphGridInfo& sph_grid_info) {
+    real sph_cell_volume(int ri, int ti, const SphGridInfo& sph_grid_info) {
         using rrgsim::common::cube;
 
-        const real x_in  = (real)ri       / (real)sph_grid_info.nr;
-        const real x_out = (real)(ri + 1) / (real)sph_grid_info.nr;
-        const real R = sph_grid_info.radius_max;
-        const real p = sph_grid_info.proj_r_degree;
+        const real r_in  = cell_i_to_r(ri, sph_grid_info);
+        const real r_out = cell_i_to_r(ri + 1, sph_grid_info);
         // r³ = R³ · x^(3p)
-        const real r3 = cube(R) * (pow(x_out, 3. * p) - pow(x_in, 3. * p));
-        const real dOmega = 4 * PI / (real)(sph_grid_info.nt * sph_grid_info.np);
-        return r3 * dOmega * (1. / 3.);
+        const real r3 = cube(r_out) - cube(r_in);
+        const real dphi = TWO_PI / sph_grid_info.np;
+        const real theta_in = cell_j_to_theta(ti, sph_grid_info);
+        const real theta_out = cell_j_to_theta(ti + 1, sph_grid_info);
+        return r3 * dphi * (cos(theta_in) - cos(theta_out)) * (1. / 3.);
     }
 
     inline __device__
-    real sph_cell_volume_(int ri) {
-        return sph_cell_volume(ri, sph_grid_info_);
+    real sph_cell_volume_(int ri, int ti) {
+        return sph_cell_volume(ri, ti, sph_grid_info_);
     }
 
     // Обрезка сингулярности для потенциала

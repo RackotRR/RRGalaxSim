@@ -228,8 +228,8 @@ namespace detail {
             c += (size_t)gridDim.x * blockDim.x
         )
         {
-            const int ri = (int)(c % (size_t)sph_grid_info_.nr);
-            cell_rho[c] /= sph_cell_volume_(ri);
+            auto [i, j, k] = rrgsim::mesh::sph::sph_index_to_ijk(c, sph_grid_info_);
+            cell_rho[c] /= sph_cell_volume_(i, j);
         }
     }
 
@@ -274,7 +274,7 @@ namespace detail {
         for (int k = blockIdx.z * blockDim.z + threadIdx.z; k < np; k += blockDim.z * gridDim.z) {
             for (int j = blockIdx.y * blockDim.y + threadIdx.y; j < nt; j += blockDim.y * gridDim.y) {
                 for (int i = blockIdx.x * blockDim.x + threadIdx.x; i < nr; i += blockDim.x * gridDim.x) {
-                    volumes[sph_index_(i, j, k)] = sph_cell_volume_(i);
+                    volumes[sph_index_(i, j, k)] = sph_cell_volume_(i, j);
                 }
             }
         }

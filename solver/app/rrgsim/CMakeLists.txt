@@ -20,6 +20,7 @@ target_link_libraries(${PROJECT_NAME}
         rrgsim_io
         rrgsim_nbody
         rrgsim_mesh
+        rrgsim_mesh_io
         rrgsim_wave
     PRIVATE
         RR::Time

@@ -32,18 +32,5 @@ void check_bounds(
 void print_sample_particle(
     rrgsim::common::sParticlesContext particles_context
 );
-void print_acc_projection(
-    rrgsim::common::sGridContext grid_context
-);
-void print_grav_projection(
-    rrgsim::common::sGridContext grid_context
-);
-void print_mass_projection(
-    rrgsim::common::sGridContext grid_context
-);
-
-void print_grid_structure(
-    const rrgsim::common::GridInfoVariant& gi
-);
 
 } // namespace rrgsim::conservation

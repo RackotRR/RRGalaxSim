@@ -64,7 +64,6 @@ inline Params make_params(const SphGridInfo& g,
     p.wave_params.tolerance = 1e-12;
     p.wave_params.steady_hold_steps = 3;
     p.wave_params.steady_check_step = 10;
-    p.wave_params.print_step = 1000000;
     rrgsim::wave::MonopoleBoundaryParams b;
     b.total_mass = 0;
     b.center_of_mass = {0, 0, 0};

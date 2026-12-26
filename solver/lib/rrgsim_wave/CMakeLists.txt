@@ -20,7 +20,8 @@ target_link_libraries(${PROJECT_NAME}
     PUBLIC
         rrgsim_common
         rrgsim_mesh
-        rrgsim_io
+    PRIVATE
+        rrgsim_mesh_io
 )
 
 

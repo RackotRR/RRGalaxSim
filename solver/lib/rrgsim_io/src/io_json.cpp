@@ -84,7 +84,6 @@ namespace rrgsim::common {
         j.at("setup_iterations") = wave_params.setup_iterations;
         j.at("iterations") = wave_params.iterations;
         j.at("tolerance") = wave_params.tolerance;
-        j.at("print_step") = wave_params.print_step;
         j.at("steady_check_step") = wave_params.steady_check_step;
         j.at("steady_hold_steps") = wave_params.steady_hold_steps;
     }
@@ -112,13 +111,6 @@ namespace rrgsim::common {
         }
         else {
             wave_params.tolerance = 1.E-6;
-        }
-
-        if (auto jj = j.find("print_step"); jj != j.end()) {
-            jj->get_to(wave_params.print_step);
-        }
-        else {
-            wave_params.print_step = 500;
         }
 
         if (auto jj = j.find("steady_check_step"); jj != j.end()) {

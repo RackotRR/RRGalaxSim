@@ -2,12 +2,36 @@
 #include "wave_steady_checker.cuh"
 #include <spdlog/spdlog.h>
 #include <m_mesh_helper.cuh>
+#include <m_print.cuh>
 
 namespace rrgsim::wave {
 
+void WaveSolver::solve_initial(
+    rrgsim::common::sGridContext_ grid_
+)
+{
+    auto grid = rrgsim::common::initialize_grid_context(grid_->info);
+
+    this->solve(
+        grid_,
+        this->params.wave_params.setup_iterations,
+        [&grid](rrgsim::common::sGridContext_ grid_) {
+            grid->fill_device_data(grid_);
+            grid->time = static_cast<real>(grid_->iter);
+            rrgsim::mesh::io::print_grav_projection(grid, "grav_grid_setup");
+        }
+    );
+}
+void WaveSolver::solve_on_iterations(
+    rrgsim::common::sGridContext_ grid_
+)
+{
+    this->solve(grid_, this->params.wave_params.iterations);
+}
 void WaveSolver::solve(
     rrgsim::common::sGridContext_ grid_,
-    int max_iterations
+    int max_iterations,
+    std::function<void(rrgsim::common::sGridContext_)> print_iteration
 )
 {
     spdlog::debug("solve_wave_equation");
@@ -19,22 +43,8 @@ void WaveSolver::solve(
         params
     };
 
-    auto print_iteration = [&](int iter) {
-        auto diff = steady_state_checker.measure(
-            grid_->residual_,
-            grid_->grav_curr_,
-            grid_->grav_prev_,
-            grid_->rho_
-        );
-        spdlog::debug("wave_diss_iteration step: {} / {} (diff: {}, rate: {})", iter, max_iterations, diff.residual, diff.rate);
-    };
-
     bool converged = false;
 	for (int iter = 0; iter < max_iterations; ++iter) {
-		if (iter && iter % params.wave_params.print_step == 0) {
-            print_iteration(iter);
-		}
-
         this->step(grid_);
 
 		swap(grid_->grav_prev_, grid_->grav_curr_);
@@ -48,23 +58,22 @@ void WaveSolver::solve(
                 grid_->grav_prev_,
                 grid_->rho_
             );
-            spdlog::trace("wave_diss_iteration check convergence: {} (diff: {}, rate: {})", iter, diff.residual, diff.rate);
+            spdlog::debug("wave iteration step: {} (diff: {}, rate: {})", iter, diff.residual, diff.rate);
+
+            if (print_iteration) {
+                print_iteration(grid_);
+            }
 
             converged = steady_state_checker.check(diff);
             if (converged) {
-                spdlog::debug("solve_wave_equation: steady_check stopped at {} step", iter);
+                spdlog::debug("WaveSolver::solve: steady_check stopped at {} step", iter);
                 break;
             }
         }
 
 	}
 
-    // если не сошлось, мы здесь по превышению количества итераций
-    if (false == converged) {
-        print_iteration(max_iterations);
-    }
-
-    spdlog::debug("solve_wave_equation finished");
+    spdlog::debug("WaveSolver::solve finished");
 }
 
 void WaveSolver::setup_boundary_params() const {

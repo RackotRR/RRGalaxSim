@@ -18,6 +18,7 @@ target_link_libraries(${PROJECT_NAME}
         rrgsim_common
 )
 
+add_subdirectory(io)
 
 add_executable(${PROJECT_NAME}_test
     test/m_mesh_solver_rect_test.cu

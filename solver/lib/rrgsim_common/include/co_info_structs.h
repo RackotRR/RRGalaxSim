@@ -101,9 +101,6 @@ struct WaveParams {
     /// @brief Точность для установления
     real tolerance;
 
-    /// @brief Шаг вывода информации об итерации
-    int print_step;
-
     /// @brief Шаг проверки на установление
     int steady_check_step;
 

@@ -75,7 +75,7 @@ class WaveIntegrationSolver : public IntegrationSolver {
         wave_solver = wave::make_wave_solver(params);
         wave_solver->setup(grid_context_);
 
-        wave_solver->solve(grid_context_, wave_params.setup_iterations);
+        wave_solver->solve_initial(grid_context_);
         mesh_solver->calc_acceleration_field(grid_context_);
 
         // всё нужно синхронизировать
@@ -117,7 +117,7 @@ class WaveIntegrationSolver : public IntegrationSolver {
 
         mesh_solver->convert_particles_to_grid(particles_context_, grid_context_);
 
-        wave_solver->solve(grid_context_, wave_params.iterations);
+        wave_solver->solve_on_iterations(grid_context_);
         mesh_solver->calc_acceleration_field(grid_context_);
 
         mesh_solver->project_grid_acceleration_on_particles(grid_context_, particles_context_);

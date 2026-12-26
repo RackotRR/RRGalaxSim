@@ -13,6 +13,7 @@
 
 #include <io_particles_bin.cuh>
 #include <io_handler.h>
+#include <m_print.cuh>
 
 namespace rrgsim::integration {
 
@@ -32,7 +33,7 @@ void integrate(
                 grid_context = rrgsim::common::initialize_grid_context(grid_info);
                 grid_context_ = rrgsim::common::initialize_grid_context_(grid_info);
                 rrgsim::conservation::check_bounds(particles_context->pos, grid_info);
-                rrgsim::conservation::print_grid_structure(grid_info);
+                rrgsim::mesh::io::print_grid_structure(grid_info);
             }
         );
 
@@ -62,9 +63,9 @@ void integrate(
 
     if (grid_context_) {
         grid_context->fill_device_data(grid_context_);
-        rrgsim::conservation::print_acc_projection(grid_context);
-        rrgsim::conservation::print_grav_projection(grid_context);
-        rrgsim::conservation::print_mass_projection(grid_context);
+        rrgsim::mesh::io::print_acc_projection(grid_context);
+        rrgsim::mesh::io::print_grav_projection(grid_context);
+        rrgsim::mesh::io::print_mass_projection(grid_context);
     }
 
     timer_init.finish();
@@ -107,9 +108,9 @@ void integrate(
             if (grid_context_) {
                 grid_context->fill_device_data(grid_context_);
                 rrgsim::conservation::check_bounds(particles_context->pos, grid_context->info);
-                rrgsim::conservation::print_acc_projection(grid_context);
-                rrgsim::conservation::print_grav_projection(grid_context);
-                rrgsim::conservation::print_mass_projection(grid_context);
+                rrgsim::mesh::io::print_acc_projection(grid_context);
+                rrgsim::mesh::io::print_grav_projection(grid_context);
+                rrgsim::mesh::io::print_mass_projection(grid_context);
             }
 
             next_save += params.sim_params.dt_save;

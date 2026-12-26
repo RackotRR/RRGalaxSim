@@ -44,9 +44,16 @@ public:
         rrgsim::common::sGridContext_ grid_
     ) = 0;
 
+    void solve_initial(
+        rrgsim::common::sGridContext_ grid_
+    );
+    void solve_on_iterations(
+        rrgsim::common::sGridContext_ grid_
+    );
     void solve(
         rrgsim::common::sGridContext_ grid_,
-        int max_iterations
+        int max_iterations,
+        std::function<void(rrgsim::common::sGridContext_)> print_iteration = nullptr
     );
 
 protected:
